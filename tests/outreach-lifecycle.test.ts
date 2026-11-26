@@ -60,6 +60,14 @@ describe("draft lifecycle, versioning and approval", () => {
     await expect(aiEditDraft(c, draftId, { action: "shorter" }, { provider: liveWriter(), store: dbAiStore(c) })).rejects.toThrow(/suppressed/);
     await expect(recordManualSend(c, draftId, { sentAt: new Date(), content: GOOD })).rejects.toThrow(/suppressed/);
   });
+  it("tampering with stored content (bypassing the service) is detected: the approval goes stale", async () => {
+    const { draftId } = await one(); await approveDraft(c, draftId); const [v] = await versions(draftId);
+    await db.update(outreachDraftVersions).set({ body: v.body + "\nSneaky change." }).where(eq(outreachDraftVersions.id, v.id));
+    const st = await revalidateApproval(c, draftId); expect(st.state).toBe("stale"); expect(st.reasons.join()).toMatch(/content changed/i);
+  });
+  it("approval is refused for a suppressed recipient even if the stored evaluation looked clean", async () => {
+    const { draftId, pr } = await one(); await suppressProspect(c, pr.id, { reason: "asked to stop" }); await expect(approveDraft(c, draftId, { acknowledge: true, reason: "override attempt" })).rejects.toThrow(/suppressed/);
+  });
   it("changing the recipient's email after approval invalidates it (recipient identity is part of the binding)", async () => {
     const { draftId, pr } = await one(); await approveDraft(c, draftId); await updateProspect(c, pr.id, { email: "someone.else@acme-fixture.test" } as never);
     const st = await revalidateApproval(c, draftId); expect(st.state).toBe("stale"); expect(st.reasons.join()).toMatch(/contact details/);

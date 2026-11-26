@@ -4,6 +4,7 @@ import { outreachDraftVersions, outreachDrafts, outreachPackages } from "@/db/sc
 import { generatePackage } from "@/server/outreach/generate";
 import { suppressProspect } from "@/server/services/suppression";
 import { dbAiStore } from "@/server/ai/provider";
+import { saveOutreachSettings } from "@/server/outreach/settings";
 import { MockProvider } from "@/lib/ai/mock";
 import { ctxOf } from "./crm-helpers";
 import { FOUNDED, liveWriter, seed } from "./outreach-helpers";
@@ -68,6 +69,15 @@ describe("outreach package generation", () => {
     expect(p.calls["outreach.refine"]).toBe(1); expect(r.counters.aiCalls).toBeLessThanOrEqual(4);
     const vs = await db.select().from(outreachDraftVersions).orderBy(outreachDraftVersions.number); expect(vs.map((v) => v.source)).toEqual(["generated", "refined"]);
     const [d] = await db.select().from(outreachDrafts); expect(d.currentVersionId).toBe(vs[0].id); expect(vs[1].note).toMatch(/NOT adopted/); expect(vs[1].parentVersionId).toBe(vs[0].id);
+  });
+  it("the refinement is skipped when the AI budget cannot cover refine + re-evaluate", async () => {
+    const { pr } = await seed(c); await saveOutreachSettings(c, { maxAiCallsPerPackage: 2 }); const p = liveWriter({ gen: () => ({ candidates: [{ body: "Hi Priya,\n\nHow do marketing teams plan work? And what tools? Would a quick call help?\n\nThanks," }] }) });
+    const r = await generatePackage(c, { prospectId: pr.id, kinds: ["email"], variations: 1 }, { provider: p, store: dbAiStore(c) }); if (!r.ok) throw new Error(); expect(p.calls["outreach.refine"] ?? 0).toBe(0); expect(r.counters.aiCalls).toBe(2); expect(r.notes.join()).toMatch(/budget/i);
+  });
+  it("cancellation after the AI calls writes NOTHING (no partial draft)", async () => {
+    const { pr } = await seed(c); const ac = new AbortController(); const p = liveWriter({ gen: () => ({ candidates: [{ body: "Hi Priya,\n\nHow do you plan campaign work today?\n\nThanks," }] }) }); const orig = p.complete.bind(p);
+    p.complete = async (q) => { const r = await orig(q); if (q.agent === "outreach.critique") ac.abort(); return r; };
+    await expect(generatePackage(c, { prospectId: pr.id, kinds: ["email"], variations: 1, refine: false }, { provider: p, store: dbAiStore(c), signal: ac.signal })).rejects.toThrow(/Cancelled/); expect(await db.select().from(outreachDrafts)).toHaveLength(0); expect(await db.select().from(outreachPackages)).toHaveLength(0);
   });
   it("mock provider: everything is labelled simulated and the pipeline completes within budget", async () => {
     const { pr } = await seed(c); const r = await generatePackage(c, { prospectId: pr.id, kinds: ["email", "linkedin_connection", "linkedin_dm"] }, { provider: new MockProvider(), store: dbAiStore(c) }); if (!r.ok) throw new Error();
