@@ -4,6 +4,7 @@ import type { Ctx } from "../db/context";
 import { DomainError } from "../services/errors";
 import { logEvent } from "../services/activity";
 import { addFact } from "../services/provenance";
+import { markConflicts } from "./jobs";
 import { resolveEffective } from "../services/entity-instructions";
 import { rateLimit } from "../services/rate-limit";
 import { getResearchSettings } from "./settings";
@@ -72,7 +73,7 @@ export async function applyPaste(c: Ctx, raw: unknown, itemsRaw: unknown, o: { p
   const { co, pr, srcMap, job } = await ctxFor(c, i.companyId, i.prospectId, i.text);
   let provider: AiProvider | null; try { provider = o.provider ?? (await getAiProvider(c)); } catch { provider = null; }
   const simulated = provider?.simulated ?? false;
-  return c.db.transaction(async (tx) => {
+  const result = await c.db.transaction(async (tx) => {
     const source = await addPastedSource(c, co.id, { text: i.text, kind: i.hint }, tx);
     const sc = srcMap.get("paste")!; sc.id = source.id; sc.text = source.text; const map = new Map([[source.id, sc]]);
     const verified = verifyClaims(items.map((x) => ({ ...asClaim(x as PasteItem), sourceId: source.id })), map, job);
@@ -88,4 +89,6 @@ export async function applyPaste(c: Ctx, raw: unknown, itemsRaw: unknown, o: { p
     await logEvent(tx, c, { entityType: "company", entityId: co.id, companyId: co.id, type: "paste.applied", summary: `Pasted evidence applied (${stored} finding(s))`, origin: "smart_paste", meta: { stored, skipped, simulated } });
     return { stored, skipped, sourceId: source.id };
   });
+  await markConflicts(c, co.id, simulated);          // contradicting pasted/researched claims are grouped for review, never auto-resolved
+  return result;
 }

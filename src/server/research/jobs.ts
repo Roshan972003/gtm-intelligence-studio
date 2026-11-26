@@ -339,7 +339,7 @@ export async function acceptedFindings(c: Ctx, companyId: string, prospectId: st
 }
 
 /** Singleton categories (industry, business model …) with materially different accepted claims from different sources share a conflict group. Nothing is deleted or auto-resolved. */
-async function markConflicts(c: Ctx, companyId: string, simulated: boolean) {
+export async function markConflicts(c: Ctx, companyId: string, simulated: boolean) {
   const rows = await c.db.select().from(researchFindings).where(and(eq(researchFindings.workspaceId, c.ws), eq(researchFindings.companyId, companyId), eq(researchFindings.status, "accepted"), ne(researchFindings.verification, "rejected"), eq(researchFindings.simulated, simulated)));
   const groups = new Map<string, typeof rows>();
   for (const r of rows) if (SINGLETON.has(r.category)) groups.set(`${r.scope}:${r.category}`, [...(groups.get(`${r.scope}:${r.category}`) ?? []), r]);

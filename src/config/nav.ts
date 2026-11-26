@@ -8,7 +8,7 @@ export const NAV: NavItem[] = [
   { href: "/prospects", label: "Prospects", icon: Users, status: "live", phase: 2, blurb: "Prospect intelligence profiles, Quick Add, CSV import, duplicate detection, suppression." },
   { href: "/companies", label: "Companies", icon: Building2, status: "live", phase: 2, blurb: "Company intelligence profiles that research and outreach attach to." },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone, status: "live", phase: 2, blurb: "Customer discovery initiatives with their own objectives, questions and instructions." },
-  { href: "/research", label: "Research Studio", icon: Compass, status: "planned", phase: 3, blurb: "Persistent, evidence-backed public research with source URLs and confidence labels." },
+  { href: "/research", label: "Research Studio", icon: Compass, status: "live", phase: 3, blurb: "Persistent, evidence-backed public research with source excerpts, confidence and verification." },
   { href: "/outreach", label: "Outreach Studio", icon: PenLine, status: "planned", phase: 4, blurb: "Personalised email and LinkedIn drafts with rationale, variants and quality checks." },
   { href: "/conversations", label: "Conversations", icon: MessagesSquare, status: "planned", phase: 6, blurb: "Unified inbox, manual reply entry, classification and suppression." },
   { href: "/discovery", label: "Customer Discovery", icon: Beaker, status: "planned", phase: 7, blurb: "Evidence-linked findings, pain points and hypothesis tracking." },

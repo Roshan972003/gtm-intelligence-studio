@@ -1,7 +1,8 @@
 "use server";
 import { z } from "zod";
-import { getContext, type Ctx } from "@/server/db/context";
-import { DomainError, isDomainError } from "@/server/services/errors";
+import type { Ctx } from "@/server/db/context";
+import { guard, wrap, type R } from "./wrap";
+import { DomainError } from "@/server/services/errors";
 import { rateLimit } from "@/server/services/rate-limit";
 import * as companies from "@/server/services/companies";
 import * as prospects from "@/server/services/prospects";
@@ -19,18 +20,8 @@ import { detectMapping, parseCsv, type ImportKind, type Mapping } from "@/lib/cr
 import { FIELD_TYPES } from "@/lib/crm/types";
 import type { Scope } from "@/lib/instructions/types";
 
-export type R<T = null> = { ok: true; data: T } | { ok: false; error: string; code: string; fieldErrors?: Record<string, string>; existingId?: string };
-
-async function wrap<T>(fn: (c: Ctx) => Promise<T>): Promise<R<T>> {
-  try { return { ok: true, data: await fn(await getContext()) }; }
-  catch (e) {
-    if (isDomainError(e)) return { ok: false, error: e.message, code: e.code, fieldErrors: e.extra.fieldErrors, existingId: e.extra.existingId };
-    console.error("[action]", e instanceof Error ? e.message : "unknown error"); // never log payloads (PII)
-    return { ok: false, error: "Something went wrong. Nothing was changed.", code: "internal" };
-  }
-}
+export type { R };
 const Id = z.string().uuid(); const Ids = z.array(Id).max(5000);
-const guard = <T>(schema: z.ZodType<T>, v: unknown): T => { const r = schema.safeParse(v); if (!r.success) throw new DomainError("validation", "Invalid request"); return r.data; };
 const mut = (c: Ctx) => rateLimit(`mut:${c.ws}`, 600, 60_000);
 
 /* quick add */

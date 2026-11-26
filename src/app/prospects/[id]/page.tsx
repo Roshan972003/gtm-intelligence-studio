@@ -12,6 +12,7 @@ import { contactEligibility } from "@/server/services/suppression";
 import { isDomainError } from "@/server/services/errors";
 import { isResearchReady, prospectChecks, score } from "@/lib/crm/readiness";
 import { ProspectProfile } from "@/components/crm/prospect-profile";
+import { prospectIntelligence } from "@/server/research/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Prospect" };
@@ -28,5 +29,5 @@ export default async function ProspectPage({ params }: { params: Promise<{ id: s
   const checks = prospectChecks(prospect, company);
   const suppressed = eligibility.reasons.some((r) => r.startsWith("Suppressed"));
   return <ProspectProfile prospect={prospect} company={company ? { id: company.id, name: company.name, domain: company.domain } : null} checks={checks} readyPct={score(checks)} ready={isResearchReady(checks)} eligibility={eligibility}
-    campaigns={campaigns} campaignOptions={options.filter((o) => o.status !== "archived").map((o) => ({ id: o.id, name: o.name }))} events={events} info={info} facts={facts as never} defs={defs} instructions={instructions} suppressed={suppressed} />;
+    campaigns={campaigns} campaignOptions={options.filter((o) => o.status !== "archived").map((o) => ({ id: o.id, name: o.name }))} events={events} info={info} facts={facts as never} defs={defs} instructions={instructions} suppressed={suppressed} intelligence={(await prospectIntelligence(c, id)) as never} />;
 }

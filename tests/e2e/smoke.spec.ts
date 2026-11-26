@@ -19,7 +19,7 @@ const quickAdd = async (page: Page, f: { company: string; website?: string; emai
 test("navigation: honest placeholders for later phases", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Research Studio/ }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Outreach Studio/ }).click();
   await expect(page.getByText(/Not implemented/).first()).toBeVisible();
 });
 
@@ -45,7 +45,7 @@ test("2. Company creation and detail view", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Beta Retail" })).toBeVisible();
   await expect(page.getByText("beta-retail.com").first()).toBeVisible();
   await page.getByRole("tab", { name: "Research & evidence" }).click();
-  await expect(page.getByText("No verified research yet")).toBeVisible();
+  await expect(page.getByText("Not researched yet.")).toBeVisible(); await expect(page.getByText("Everything is unknown until research or pasted evidence exists.")).toBeVisible();
   await page.getByRole("tab", { name: "Activity" }).click();
   await expect(page.getByText("Company created")).toBeVisible();
   await page.goto("/companies");

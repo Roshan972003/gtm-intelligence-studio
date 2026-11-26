@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ClipboardPaste, Loader2, Lock, Sparkles } from "lucide-react";
 import { Badge, Button, Dialog, DialogContent, Input, Label, Select, Textarea } from "@/components/ui/primitives";
 import { campaignOptionsAction, quickAddAction, quickAddLookupAction } from "@/app/actions/crm";
+import { startResearchAction } from "@/app/actions/research";
 import { extractFromText, type Candidate } from "@/lib/crm/smart-paste";
 import type { LookupResult } from "@/server/services/quick-add";
 import { cn } from "@/lib/utils";
@@ -53,7 +54,7 @@ function QuickAddDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
   const needChoice = !!look?.company?.similar.length && !look.company.definitive && choice.mode === "auto";
   const canSave = !dup && !blockedSup && !busy;
 
-  const submit = async (after: "stay" | "another" | "open") => {
+  const submit = async (after: "stay" | "another" | "open" | "research") => {
     setBusy(after); setMsg(null);
     const r = await quickAddAction({ channel: f.channel, companyName: f.companyName, website: f.website, email: f.channel === "email" ? f.email : f.email, name: f.name, designation: f.designation, linkedinUrl: f.linkedinUrl, notes: f.notes, campaignId: f.campaignId || undefined, companyChoice: choice, extracted: extracted.map((c) => ({ field: c.field, value: c.value, snippet: c.snippet, method: c.method })) });
     setBusy(null);
@@ -61,6 +62,12 @@ function QuickAddDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
     const d = r.data;
     if (d.status === "created") {
       router.refresh();
+      if (after === "research") {
+        if (!d.companyId) { setMsg({ tone: "err", text: "Saved, but research needs a company. Add a company name or link one on the profile.", href: `/prospects/${d.prospectId}` }); return; }
+        const rr = await startResearchAction({ companyId: d.companyId, prospectId: f.name.trim() ? d.prospectId : null, mode: "quick" });
+        if (!rr.ok) { setMsg({ tone: "err", text: `Saved, but research could not start: ${rr.error}`, href: `/prospects/${d.prospectId}` }); return; }
+        onOpenChange(false); setF(EMPTY); router.push(`/research/${rr.data.jobId}`); return;
+      }
       if (after === "open") { onOpenChange(false); setF(EMPTY); router.push(`/prospects/${d.prospectId}`); return; }
       setMsg({ tone: "ok", text: `Saved${d.companyCreated ? " with a new company" : d.linkedExistingCompany ? " and linked to an existing company" : ""}.`, href: `/prospects/${d.prospectId}` });
       setF((x) => (after === "another" ? { ...EMPTY, channel: x.channel, campaignId: x.campaignId } : EMPTY)); setLook(null); setCands(null); setPaste(""); setExtracted([]); setChoice({ mode: "auto" });
@@ -138,7 +145,7 @@ function QuickAddDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
             <Button type="submit" variant="primary" disabled={!canSave || needChoice}>{busy === "stay" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Save prospect</Button>
             <Button type="button" disabled={!canSave || needChoice} onClick={() => void submit("another")}>Save &amp; add another <kbd className="ml-1 rounded bg-subtle px-1 font-mono text-[10px]">⌘↵</kbd></Button>
             <Button type="button" disabled={!canSave || needChoice} onClick={() => void submit("open")}>Save &amp; open profile</Button>
-            <span title="Research arrives in Phase 3. Nothing is fetched or sent."><Button type="button" disabled><Sparkles className="h-3.5 w-3.5" />Save &amp; research · Phase 3</Button></span>
+            <Button type="button" disabled={!canSave || needChoice} title="Saves, then starts Quick research on the company (public first-party pages only). Nothing is sent." onClick={() => void submit("research")}>{busy === "research" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}Save &amp; research</Button>
           </div>
         </form>
       </DialogContent>

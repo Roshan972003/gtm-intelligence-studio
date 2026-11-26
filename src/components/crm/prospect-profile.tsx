@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Beaker, Check, ExternalLink, FileSearch, MessagesSquare, PenLine, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, Beaker, Check, ExternalLink, MessagesSquare, PenLine, ShieldCheck, Sparkles } from "lucide-react";
 import { Badge, Button, Card, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { PROSPECT_OUTREACH, PROSPECT_SECTIONS } from "@/lib/crm/form-config";
 import { archiveProspectsAction, companyOptionsAction, deleteProspectAction, updateProspectAction } from "@/app/actions/crm";
@@ -11,6 +11,8 @@ import { EditableSections, SectionCard } from "./record-sections";
 import { CustomFieldsPanel, type Def } from "./custom-fields";
 import { FactsTable, type FactRow } from "./company-profile";
 import { ErrorNote, useAction } from "./use-action";
+import { ProspectIntelligence } from "@/components/research/prospect-intel";
+import { StartButtons } from "@/components/research/company-research";
 import type { Check as ReadinessCheck } from "@/lib/crm/readiness";
 import type { FieldInfo } from "@/server/services/provenance";
 import { cn, formatDate } from "@/lib/utils";
@@ -46,7 +48,7 @@ function CompanyPicker({ prospectId, company }: { prospectId: string; company: {
 export function ProspectProfile(p: {
   prospect: Rec; company: { id: string; name: string; domain: string | null } | null; checks: ReadinessCheck[]; readyPct: number; ready: boolean; eligibility: { eligible: boolean; reasons: string[] };
   campaigns: { id: string; name: string; status: string }[]; campaignOptions: { id: string; name: string }[]; events: TimelineEvent[]; info: Record<string, FieldInfo>; facts: FactRow[]; defs: Def[];
-  instructions: { id: string; title: string; description: string; category: string; priority: number; enabled: boolean; classification: string; updatedAt: Date | string }[]; suppressed: boolean;
+  instructions: { id: string; title: string; description: string; category: string; priority: number; enabled: boolean; classification: string; updatedAt: Date | string }[]; suppressed: boolean; intelligence: never;
 }) {
   const pr = p.prospect as { id: string; displayName: string | null; email: string | null; linkedinCanonical: string | null; linkedinUrl: string | null; designation: string | null; archivedAt: Date | null; completeness: number; priority: string; engagementStatus: string; statusSource: string; statusChangedAt: Date | null; sourceNote: string | null; custom: Rec; createdAt: Date; tags: string[]; emailIsShared: boolean; mergedIntoId: string | null; researchStatus: string; lastResearchedAt: Date | null };
   const save = (patch: Rec) => updateProspectAction(pr.id, patch);
@@ -67,7 +69,7 @@ export function ProspectProfile(p: {
       </div>
 
       <Tabs defaultValue="overview">
-        <TabsList aria-label="Prospect sections">{[["overview", "Overview"], ["research", "Research"], ["personalisation", "Personalisation"], ["outreach", "Outreach"], ["conversations", "Conversations"], ["discovery", "Discovery"], ["instructions", `Instructions (${p.instructions.length})`], ["activity", "Activity"]].map(([v, l]) => <TabsTrigger key={v} value={v}>{l}</TabsTrigger>)}</TabsList>
+        <TabsList aria-label="Prospect sections">{[["overview", "Overview"], ["research", "Research"], ["intelligence", "Intelligence"], ["personalisation", "Personalisation"], ["outreach", "Outreach"], ["conversations", "Conversations"], ["discovery", "Discovery"], ["instructions", `Instructions (${p.instructions.length})`], ["activity", "Activity"]].map(([v, l]) => <TabsTrigger key={v} value={v}>{l}</TabsTrigger>)}</TabsList>
         <div className="pt-4">
           <TabsContent value="overview"><div className="grid gap-5 lg:grid-cols-[1fr_340px]">
             <div className="min-w-0 space-y-5">
@@ -86,11 +88,12 @@ export function ProspectProfile(p: {
           </div></TabsContent>
 
           <TabsContent value="research"><div className="space-y-4">
-            <FutureEmpty icon={FileSearch} phase={3} title="No research evidence yet">Public-source research with source URLs, excerpts and confidence labels arrives in Phase 3. Nothing is fetched today, and the app does not read LinkedIn.</FutureEmpty>
+            {p.company ? <Card className="space-y-2 p-4"><h4 className="text-sm font-medium">Start research</h4><p className="text-xs text-muted">Public, first-party sources only; LinkedIn is never read. Company research is reused across all prospects at {p.company.name}.</p><StartButtons companyId={p.company.id} companyName={p.company.name} prospectId={pr.id} prospectName={pr.displayName} /></Card> : <Card className="p-4 text-[13px] text-muted">Link a company (Overview tab) to research this prospect.</Card>}
             <Readiness checks={p.checks} pct={p.readyPct} ready={p.ready} />
-            <Card className="space-y-1 p-4 text-[13px]"><div>Research status: <b>{pr.researchStatus.replace("_", " ")}</b> · Last researched: <b>{pr.lastResearchedAt ? formatDate(new Date(pr.lastResearchedAt).toISOString()) : "never"}</b></div></Card>
+            <Card className="space-y-1 p-4 text-[13px]"><div>Research status: <b>{pr.researchStatus.replace("_", " ")}</b> · Last researched: <b>{pr.lastResearchedAt ? formatDate(new Date(pr.lastResearchedAt).toISOString()) : "never"}</b></div><p className="text-xs text-muted">Findings, evidence excerpts and hypotheses are on the Intelligence tab and the company page.</p></Card>
             <div><h3 className="mb-2 text-sm font-medium">Recorded facts &amp; provenance</h3><FactsTable facts={p.facts} /></div>
           </div></TabsContent>
+          <TabsContent value="intelligence"><ProspectIntelligence prospect={{ id: pr.id, displayName: pr.displayName, designation: pr.designation, email: pr.email }} company={p.company ? { id: p.company.id, name: p.company.name } : null} data={p.intelligence as never} /></TabsContent>
 
           <TabsContent value="personalisation"><div className="space-y-4"><SectionCard><EditableSections sections={[PROSPECT_OUTREACH]} record={p.prospect} info={p.info} onSave={save} /></SectionCard><FutureEmpty icon={Sparkles} phase={4} title="No personalisation analysis">The five-layer personalisation engine (company, individual, workflow, signals, conversation history) arrives in Phase 4. The notes above are your own input to it.</FutureEmpty></div></TabsContent>
 

@@ -1,7 +1,11 @@
 "use client";
 import Link from "next/link";
-import { Beaker, ExternalLink, FileSearch, MessagesSquare, PenLine, Users } from "lucide-react";
-import { Badge, Card, EmptyState, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
+import { Beaker, ExternalLink, MessagesSquare, PenLine, Users } from "lucide-react";
+import { Badge, Button, Card, EmptyState, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
+import { setFactVerificationAction } from "@/app/actions/research";
+import { ErrorNote, useAction } from "./use-action";
+import { FactResolveButton } from "@/components/research/intel";
+import { CompanyResearch } from "@/components/research/company-research";
 import { COMPANY_MARKETING, COMPANY_SECTIONS } from "@/lib/crm/form-config";
 import { updateCompanyAction, archiveCompaniesAction, deleteCompanyAction } from "@/app/actions/crm";
 import { ActivityTimeline, Completeness, FutureEmpty, PriorityBadge, ProvenanceBadge, StatusBadge, SuppressedBadge, type TimelineEvent } from "./bits";
@@ -16,18 +20,25 @@ type Rec = Record<string, unknown>;
 export type FactRow = { id: string; field: string; value: unknown; origin: string; verification: string; stance: string; isCurrent: boolean; sourceNote: string | null; sourceUrl: string | null; updatedAt: Date | string };
 
 export function FactsTable({ facts }: { facts: FactRow[] }) {
+  const { run, pending, error } = useAction();
   const rows = facts.filter((f) => f.isCurrent || f.stance === "contradicts");
   if (!rows.length) return <p className="py-4 text-[13px] text-muted">No recorded facts yet.</p>;
   return (
-    <div className="overflow-x-auto rounded-md border border-border"><table className="w-full min-w-[520px] text-xs"><thead className="bg-subtle text-left text-muted"><tr><th className="px-2 py-1.5">Field</th><th className="px-2 py-1.5">Value</th><th className="px-2 py-1.5">Origin</th><th className="px-2 py-1.5">Note</th></tr></thead>
-      <tbody className="divide-y divide-border">{rows.map((f) => <tr key={f.id}><td className="px-2 py-1.5 font-mono">{f.field}</td><td className="max-w-xs truncate px-2 py-1.5">{Array.isArray(f.value) ? f.value.join(", ") : typeof f.value === "object" && f.value ? JSON.stringify(f.value) : String(f.value ?? "")}</td><td className="px-2 py-1.5"><ProvenanceBadge origin={f.origin as Origin} verification={f.verification} />{f.stance === "contradicts" && <Badge tone="warning" className="ml-1">contradicts</Badge>}</td><td className="px-2 py-1.5 text-muted">{f.sourceNote ?? "–"}</td></tr>)}</tbody></table></div>
+    <div className="space-y-1"><ErrorNote error={error} />
+      <div className="overflow-x-auto rounded-md border border-border"><table className="w-full min-w-[640px] text-xs"><thead className="bg-subtle text-left text-muted"><tr><th className="px-2 py-1.5">Field</th><th className="px-2 py-1.5">Value</th><th className="px-2 py-1.5">Origin</th><th className="px-2 py-1.5">Note</th><th className="px-2 py-1.5">Actions</th></tr></thead>
+        <tbody className="divide-y divide-border">{rows.map((f) => (
+          <tr key={f.id} className={f.stance === "contradicts" ? "bg-warning-soft/40" : ""}><td className="px-2 py-1.5 font-mono">{f.field}</td><td className="max-w-xs truncate px-2 py-1.5" title={typeof f.value === "string" ? f.value : undefined}>{Array.isArray(f.value) ? f.value.join(", ") : typeof f.value === "object" && f.value ? JSON.stringify(f.value) : String(f.value ?? "")}</td>
+            <td className="px-2 py-1.5"><ProvenanceBadge origin={f.origin as Origin} verification={f.verification} />{f.stance === "contradicts" && <Badge tone="warning" className="ml-1">contradicts · not current</Badge>}{f.isCurrent && <Badge tone="success" className="ml-1">current</Badge>}</td><td className="px-2 py-1.5 text-muted">{f.sourceNote ?? "–"}</td>
+            <td className="px-2 py-1.5"><span className="flex flex-wrap gap-1">{f.verification !== "verified" ? <Button size="sm" disabled={pending} onClick={() => void run(() => setFactVerificationAction(f.id, "verified"))}>Verify</Button> : <Button size="sm" disabled={pending} onClick={() => void run(() => setFactVerificationAction(f.id, "unverified"))}>Unverify</Button>}{f.verification !== "disputed" && <Button size="sm" variant="danger-ghost" disabled={pending} onClick={() => void run(() => setFactVerificationAction(f.id, "disputed"))}>Dispute</Button>}{!f.isCurrent && <FactResolveButton factId={f.id} />}</span></td></tr>))}</tbody></table></div>
+      <p className="text-[11px] text-muted">Verification is your own check. Nothing becomes verified by being entered, imported or researched. “Prefer this value” makes a fact current; the others stay as evidence.</p>
+    </div>
   );
 }
 
 export function CompanyProfile(p: {
   company: Rec; people: { id: string; displayName: string | null; email: string | null; designation: string | null; engagementStatus: string; linkedinCanonical: string | null; suppressed: boolean }[];
   campaigns: { id: string; name: string; status: string }[]; campaignOptions: { id: string; name: string }[]; events: TimelineEvent[]; info: Record<string, FieldInfo>; facts: FactRow[]; defs: Def[];
-  instructions: { id: string; title: string; description: string; category: string; priority: number; enabled: boolean; classification: string; updatedAt: Date | string }[]; suppressions: { id: string; reason: string; createdAt: Date | string }[]; suppressed: boolean;
+  intel: never; instructions: { id: string; title: string; description: string; category: string; priority: number; enabled: boolean; classification: string; updatedAt: Date | string }[]; suppressions: { id: string; reason: string; createdAt: Date | string }[]; suppressed: boolean;
 }) {
   const co = p.company as { id: string; name: string; domain: string | null; website: string | null; archivedAt: Date | null; completeness: number; priority: string; icpFit: string; qualificationStatus: string; researchStatus: string; lastResearchedAt: Date | null; sourceNote: string | null; custom: Rec; createdAt: Date; updatedAt: Date; mergedIntoId: string | null; tags: string[] };
   const save = (patch: Rec) => updateCompanyAction(co.id, patch);
@@ -78,11 +89,7 @@ export function CompanyProfile(p: {
                 </Link>))}</Card>)}
           </TabsContent>
 
-          <TabsContent value="research"><div className="space-y-4">
-            <FutureEmpty icon={FileSearch} phase={3} title="No verified research yet">Phase 3 adds source-backed research: each item will carry a source URL, evidence excerpt, retrieval time, confidence and a verified-fact vs hypothesis label. Until then nothing here is researched or inferred.</FutureEmpty>
-            <Card className="space-y-1 p-4 text-[13px]"><div>Research status: <b>{co.researchStatus.replace("_", " ")}</b></div><div>Last researched: <b>{co.lastResearchedAt ? formatDate(new Date(co.lastResearchedAt).toISOString()) : "never"}</b> · Freshness: <b>n/a</b></div></Card>
-            <div><h3 className="mb-2 text-sm font-medium">Recorded facts &amp; provenance</h3><p className="mb-2 text-xs text-muted">Everything below was entered or imported by you. Nothing is marked verified automatically; future research cannot silently overwrite a verified value.</p><FactsTable facts={p.facts} /></div>
-          </div></TabsContent>
+          <TabsContent value="research"><CompanyResearch company={{ id: co.id, name: co.name }} intel={p.intel as never} factsSlot={<div className="space-y-2"><p className="text-xs text-muted">Facts entered by you or recorded from research/pasted evidence, with origin and verification. Research never overwrites what you entered or verified: differing values are stored as contradicting evidence for you to review.</p><FactsTable facts={p.facts} /></div>} /></TabsContent>
 
           <TabsContent value="marketing"><SectionCard><EditableSections sections={[COMPANY_MARKETING]} record={p.company} info={p.info} onSave={save} /></SectionCard></TabsContent>
           <TabsContent value="outreach"><FutureEmpty icon={PenLine} phase={4} title="No outreach history">Drafts, approvals and send events will appear here once outreach generation exists (Phases 4–6). Nothing has been generated or sent.</FutureEmpty></TabsContent>

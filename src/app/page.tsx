@@ -11,13 +11,15 @@ import { resolveInstructions } from "@/lib/instructions/resolve";
 import { SECTIONS } from "@/lib/instructions/fields";
 import { formatDate } from "@/lib/utils";
 import { overviewStats } from "@/server/services/dashboard";
+import { researchStats, listJobs } from "@/server/research/queries";
+import { JobStatusBadge } from "@/components/research/bits";
 import { OverviewQuickAdd } from "@/components/crm/overview-quick-add";
 import { ActivityTimeline } from "@/components/crm/bits";
 
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
-  const ctx = await getContext(); const state = await readState(ctx); const st = await overviewStats(ctx);
+  const ctx = await getContext(); const state = await readState(ctx); const st = await overviewStats(ctx); const rs = await researchStats(ctx); const recentJobs = await listJobs(ctx, { limit: 5 });
   const v = latestVersion(state);
   const res = resolveInstructions(state.draft, { scopes: ["global"] });
   const total = SECTIONS.reduce((n, s) => n + s.fields.length, 0);
@@ -46,6 +48,15 @@ export default async function OverviewPage() {
           {tiles.map(([label, n, Icon, href, hint]) => <Link key={label} href={href} title={hint} className="rounded-lg border border-border bg-surface px-3.5 py-3 hover:bg-subtle"><div className="flex items-center justify-between text-muted"><span className="text-xs">{label}</span><Icon className="h-3.5 w-3.5" /></div><div className="mt-1 text-2xl font-semibold tabular-nums">{n}</div></Link>)}
         </div>
         {st.prospects === 0 && <div className="mt-3"><EmptyState icon={<Inbox className="h-5 w-5" />} title="No prospects yet" action={<OverviewQuickAdd />}>Add one in under 30 seconds with Quick Add, or import a CSV. Reply rates and funnels will appear in later phases, and only ever from real data with sample sizes.</EmptyState></div>}
+      </section>
+
+      <section aria-labelledby="research-stats">
+        <div className="mb-2 flex items-center justify-between"><h3 id="research-stats" className="text-xs font-medium uppercase tracking-wide text-muted">Research (real runs only)</h3><Link href="/research" className="text-xs text-primary underline">Research Studio</Link></div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {([["Companies researched", rs.companiesResearched], ["Prospects researched", rs.prospectsResearched], ["Completed / partial", `${rs.completed} / ${rs.partial}`], ["Failures", rs.failed], ["Awaiting refresh", rs.awaitingRefresh], ["Evidence-backed findings", rs.evidenceBacked], ["Personalisation opportunities", rs.opportunities], ["Unresolved contradictions", rs.contradictions], ["AI requests", rs.aiRequests], ["Cache hits", rs.cacheHits], ["Tokens used", rs.tokens.toLocaleString()], ["Active runs", rs.active]] as [string, number | string][]).map(([k, v]) => <Link key={k} href="/research" className="rounded-lg border border-border bg-surface px-3.5 py-3 hover:bg-subtle"><div className="text-xs text-muted">{k}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{v}</div></Link>)}
+        </div>
+        {rs.simulatedRuns > 0 && <p className="mt-2 text-xs text-warning">{rs.simulatedRuns} run(s) used the mock provider. Simulated results are stored separately and excluded from every figure above.</p>}
+        {recentJobs.length > 0 && <Card className="mt-3 divide-y divide-border">{recentJobs.map((r) => <Link key={r.j.id} href={`/research/${r.j.id}`} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px] hover:bg-subtle"><span className="min-w-0 flex-1 truncate font-medium">{r.companyName}</span><JobStatusBadge status={r.j.status} /><Badge tone="outline">{r.j.mode}</Badge>{r.j.simulated && <Badge tone="warning">Simulated</Badge>}<span className="text-xs text-muted">{formatDate(r.j.createdAt.toISOString())}</span></Link>)}</Card>}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
