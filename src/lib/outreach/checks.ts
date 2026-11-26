@@ -119,7 +119,7 @@ export function analyseDraft(i: CheckInput): Analysis {
     let type: ClaimType | "question" = isQ ? "question" : claim?.type ?? "general";
     const factualish = !isQ && (FACTUAL.test(s) || /\d/.test(s) || mentionsEntity(s, allowedEntities));
     const hedged = HEDGE.test(s);
-    if (!isQ && factualish && (type === "general" || type === "opinion" || (type === "hypothesis" && !hedged))) type = /\b(you|your)\b/i.test(s) || i.recipient.displayName && s.includes(i.recipient.displayName) ? "recipient_fact" : "company_fact";
+    if (!isQ && factualish && !SENDER_ID.test(s) && !PRODUCT.test(s) && (type === "general" || type === "opinion" || (type === "hypothesis" && !hedged))) type = /\b(you|your)\b/i.test(s) || i.recipient.displayName && s.includes(i.recipient.displayName) ? "recipient_fact" : "company_fact";
     const m: ClaimMapping = { sentence: s, type, evidenceRefs: claim?.evidenceRefs ?? [], evidenceIds: [], status: "not_applicable", reviewer: "not_required", alignment: null, tiers: [], limitations: [], confidence: null };
     if (type === "recipient_fact" || type === "company_fact") {
       const ev = m.evidenceRefs.map((r) => refs.get(r)).filter(Boolean) as AllowedEvidence[]; const missingRefs = m.evidenceRefs.filter((r) => !refs.has(r));

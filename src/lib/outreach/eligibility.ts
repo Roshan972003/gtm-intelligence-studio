@@ -61,7 +61,7 @@ export function buildAllowList(findings: FindingForEligibility[], x: Eligibility
     const r = evaluateEligibility(f, x);
     if (!r.eligible || !r.tier) { excluded.push({ id: f.id, claim: f.claim, reasons: r.reasons }); continue; }
     const pref = o.preferCategories?.includes(f.category) ? 12 : 0;
-    ok.push({ id: f.id, ref: "", scope: f.scope, category: f.category, claim: f.claim, excerpt: f.excerpt, tier: r.tier, confidence: f.confidence, firstParty: !!f.source?.firstParty, sourceUrl: f.source?.url ?? "", sourceTitle: f.source?.title ?? null, relevance: f.relevance, simulated: f.simulated, hash: fingerprint(`${f.id}|${f.claim}|${f.excerpt}|${f.verification}`), _rank: TIER_RANK[r.tier] * 30 + f.relevance + pref + (f.scope === "prospect" ? 10 : 0) });
+    ok.push({ id: f.id, ref: "", scope: f.scope, category: f.category, claim: f.claim, excerpt: f.excerpt, tier: r.tier, confidence: f.confidence, firstParty: !!f.source?.firstParty, sourceUrl: f.source?.url ?? "", sourceTitle: f.source?.title ?? null, relevance: f.relevance, simulated: f.simulated, hash: fingerprint(`${f.id}|${f.claim}|${f.excerpt}|${f.verification}`), _rank: TIER_RANK[r.tier] * 100 + f.relevance + pref + (f.scope === "prospect" ? 10 : 0) });
   }
   ok.sort((a, b) => b._rank - a._rank || a.id.localeCompare(b.id));
   const items = ok.slice(0, o.max ?? 8).map(({ _rank, ...e }, i) => { void _rank; return { ...e, ref: `E${i + 1}` }; });
