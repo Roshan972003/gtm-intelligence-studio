@@ -15,7 +15,6 @@ export type Candidate = {
 export type Extraction = { original: string; candidates: Candidate[]; truncated: boolean };
 
 export const MAX_PASTE = 50_000;
-const EMAIL_G = /[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
 const URL_G = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi;
 const LABELS: [RegExp, string, string][] = [
   [/^(?:company|organi[sz]ation|employer|account)\s*(?:name)?\s*[:\-–]\s*(.+)$/i, "company.name", "Company name"],
@@ -33,9 +32,13 @@ export function extractFromText(text: string): Extraction {
   const add = (c: Candidate) => { const k = `${c.field}|${c.value.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); out.push(c); } };
   const ctx = (i: number, len: number) => t.slice(Math.max(0, i - 25), Math.min(t.length, i + len + 25)).replace(/\s+/g, " ").trim();
 
-  for (const m of t.matchAll(EMAIL_G)) {
-    const e = normalizeEmail(m[0].replace(/[.,;:]+$/, ""));
-    if (e) add({ field: "prospect.email", label: "Email", value: e, snippet: ctx(m.index ?? 0, m[0].length), method: "email_pattern" });
+  // token-based (linear time): an unbounded regex over a long run of address characters would be quadratic
+  let pos = 0;
+  for (const tok of t.split(/[\s<>"()[\],;:]+/)) {
+    const at = t.indexOf(tok, pos); if (at >= 0) pos = at + tok.length;
+    if (tok.length < 5 || tok.length > 320 || !tok.includes("@")) continue;
+    const e = normalizeEmail(tok.replace(/^[.'-]+|[.'-]+$/g, ""));
+    if (e) add({ field: "prospect.email", label: "Email", value: e, snippet: ctx(Math.max(at, 0), tok.length), method: "email_pattern" });
   }
   for (const m of t.matchAll(URL_G)) {
     const raw = m[0].replace(/[.,;:!?]+$/, "");

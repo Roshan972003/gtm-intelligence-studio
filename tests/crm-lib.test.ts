@@ -114,7 +114,11 @@ describe("smart paste (deterministic, untrusted text)", () => {
   });
   it("never turns embedded instructions into data or actions", () => expect(ex.candidates.some((c) => /ignore previous/i.test(c.value))).toBe(false));
   it("does not guess a name from an email", () => expect(extractFromText("mail bob.smith@x.com").candidates.some((c) => c.field.includes("Name"))).toBe(false));
-  it("truncates oversized input safely", () => expect(extractFromText("a".repeat(60000)).truncated).toBe(true));
+  it("truncates oversized input safely and runs in linear time on adversarial input", () => {
+    const t0 = Date.now(); const r = extractFromText("a".repeat(60000) + " " + "a.".repeat(20000) + "@");
+    expect(r.truncated).toBe(true); expect(Date.now() - t0).toBeLessThan(500);
+  });
+  it("still finds addresses in punctuation-heavy text", () => { expect(extractFromText("Contact: <Jane.Doe@Acme.com>, or (bob@x.io).").candidates.filter((c) => c.field === "prospect.email").map((c) => c.value)).toEqual(["jane.doe@acme.com", "bob@x.io"]); });
 });
 
 describe("readiness", () => {

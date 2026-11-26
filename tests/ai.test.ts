@@ -69,7 +69,7 @@ describe("Gemini provider contract (mocked HTTP – no network)", () => {
     expect(await e(503)).toMatchObject({ code: "provider_error", retryable: true });
     expect(await e(401)).toMatchObject({ code: "auth", retryable: false }); expect(await e(403)).toMatchObject({ code: "auth" });
     expect(await e(404)).toMatchObject({ code: "model_unavailable", retryable: false });
-    const bad = await e(400); expect(bad).toMatchObject({ code: "provider_error", retryable: false }); expect(String(bad.message)).not.toContain("AIza");
+    const bad = await e(400); expect(bad).toMatchObject({ code: "provider_error", retryable: false }); expect(String((bad as AiError).message)).not.toContain("AIza");
   });
   it("handles truncation, safety blocks, empty answers, non-JSON bodies and missing candidates", async () => {
     const run = (o: object) => call(make(async () => body(o))).catch((x) => x as AiError);
