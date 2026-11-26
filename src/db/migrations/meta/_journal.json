@@ -43,6 +43,13 @@
       "when": 1795679849520,
       "tag": "0005_outreach_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795698244722,
+      "tag": "0006_inbox_insights",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 – Accelerated MVP: inbox, analysis, insights, chat (2026-11-26)
+- Inbox: record replies / full conversations / notes (verbatim, per channel and date), per-prospect history, suggested next reply (copy only; refuses suppressed contacts).
+- Analyse Conversation: one structured AI call; quotes verified verbatim (explicit vs AI interpretation); willingness-to-pay / pilot interest only when quoted; unchanged content reuses the stored analysis.
+- Insights: counts with defined reply-rate denominator, distinct-respondent themes, filters, drill-down to quotes, CSV exports. AI Chat: retrieval-grounded answers with source references and persisted history.
+- Home shows real-AI setup instructions when the mock provider is active.
+
 ## 0.4.1 – Phase 4.5: simpler UI (2026-11-26)
 - Navigation grouped into Home, Contacts, Outreach, Inbox, Insights, AI Chat, AI Instructions, Settings (all existing routes kept; unbuilt modules marked "Soon").
 - Home is one form: company + recipient email → research → drafts (chains existing services; cache, budgets and safety gates apply; real progress).

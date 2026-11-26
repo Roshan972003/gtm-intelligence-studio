@@ -8,9 +8,9 @@ export const NAV: NavItem[] = [
   { href: "/", label: "Home", icon: LayoutDashboard, status: "live", phase: 1, blurb: "Start here: research a contact and generate outreach." },
   { href: "/contacts", label: "Contacts", icon: Users, status: "live", phase: 2, blurb: "People and companies, campaigns and imports.", also: ["/prospects", "/companies", "/campaigns", "/import", "/duplicates"] },
   { href: "/outreach", label: "Outreach", icon: PenLine, status: "live", phase: 4, blurb: "Research, draft, edit and approve email and LinkedIn messages.", also: ["/research"] },
-  { href: "/conversations", label: "Inbox", icon: Inbox, status: "planned", phase: 6, blurb: "Capture and classify replies. Not built yet." },
-  { href: "/discovery", label: "Insights", icon: Compass, status: "planned", phase: 7, blurb: "What you are learning from conversations. Not built yet.", also: ["/analytics", "/experiments"] },
-  { href: "/chat", label: "AI Chat", icon: BotMessageSquare, status: "planned", phase: 8, blurb: "Ask questions answered from your stored evidence. Not built yet." },
+  { href: "/conversations", label: "Inbox", icon: Inbox, status: "live", phase: 6, blurb: "Paste replies and notes, analyse them, draft your next message." },
+  { href: "/discovery", label: "Insights", icon: Compass, status: "live", phase: 7, blurb: "What customers told you: themes, quotes and sample sizes.", also: ["/analytics", "/experiments"] },
+  { href: "/chat", label: "AI Chat", icon: BotMessageSquare, status: "live", phase: 8, blurb: "Ask questions answered from your stored evidence." },
   { href: "/instructions", label: "AI Instructions", icon: ScrollText, status: "live", phase: 1, blurb: "Tell the AI about your product and how to write." },
   { href: "/settings", label: "Settings", icon: Settings, status: "live", phase: 1, blurb: "AI provider, senders and safety." },
 ];

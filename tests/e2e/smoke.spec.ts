@@ -19,7 +19,7 @@ const quickAdd = async (page: Page, f: { company: string; website?: string; emai
 test("navigation: honest placeholders for later phases", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Who do you want to reach?" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.goto("/experiments");
   await expect(page.getByText(/Not implemented/).first()).toBeVisible();
 });
 

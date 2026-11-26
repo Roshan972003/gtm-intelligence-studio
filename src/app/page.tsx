@@ -17,7 +17,7 @@ export default async function Home() {
   return (
     <div className="mx-auto max-w-2xl space-y-10 py-4 sm:py-10">
       <header className="space-y-2"><h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Who do you want to reach?</h2><p className="text-[15px] text-muted">Enter a company and a recipient. We research them and write personalised email and LinkedIn drafts for you to edit and approve.</p></header>
-      {provider.simulated && <p role="status" className="rounded-lg bg-warning-soft px-3.5 py-2.5 text-[13px]"><b>Demo mode.</b> The AI provider is the built-in mock, so research and drafts are <b>simulated</b> templates, not real AI output. Connect Gemini in <Link href="/settings" className="underline">Settings</Link> for real results.</p>}
+      {provider.simulated && <p role="status" className="rounded-lg bg-warning-soft px-3.5 py-2.5 text-[13px]"><b>Demo mode.</b> The AI provider is the built-in mock, so research and drafts are <b>simulated</b> templates, not real AI output. To use real AI: add <code className="font-mono">GEMINI_API_KEY=…</code> to <code className="font-mono">.env.local</code>, restart the app, then choose Gemini in <Link href="/settings" className="underline">Settings</Link> and press Test connection.</p>}
       <QuickStart published={published} />
       {!published && <p className="text-[13px] text-muted">Tip: tell the AI about your product and tone in <Link href="/instructions" className="underline">AI Instructions</Link> to get better drafts.</p>}
       {os.recent.length > 0 && (

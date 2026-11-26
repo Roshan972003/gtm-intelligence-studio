@@ -132,7 +132,7 @@ test("14. library filters, CSV export, and the simplified navigation", async ({ 
   await page.goto("/outreach/library?channel=linkedin"); await expect(page.getByTestId("library-row").first()).toContainText("Priya Rao"); await page.goto("/outreach/library?q=Evan"); await expect(page.getByTestId("library-row").first()).toContainText("Evan Ross");
   const href = await page.getByTestId("library-row").first().getByRole("link", { name: "Open" }).getAttribute("href"); const res = await page.request.get(`/api/outreach/export?ids=${new URL(href!, "http://x").searchParams.get("draft")}`); expect(res.status()).toBe(200); expect(res.headers()["content-type"]).toContain("text/csv");
   const nav = page.getByRole("navigation", { name: "Primary" }); for (const n of ["Home", "Contacts", "Outreach", "Inbox", "Insights", "AI Chat", "AI Instructions", "Settings"]) await expect(nav.getByRole("link", { name: new RegExp(`^${n}`) })).toBeVisible(); await expect(nav.getByRole("link")).toHaveCount(8);
-  await nav.getByRole("link", { name: /^Inbox/ }).click(); await expect(page.getByText(/Not implemented/).first()).toBeVisible();
+  await page.goto("/experiments"); await expect(page.getByText(/Not implemented/).first()).toBeVisible();   // unbuilt modules stay honest
 });
 
 test("15. drafts persist after reload; Prospect 360 and Company 360 show outreach history", async ({ page }) => {
