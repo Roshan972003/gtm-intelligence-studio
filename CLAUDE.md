@@ -22,6 +22,15 @@ Phases 1–4 complete. Live: Overview, Prospects, Companies, Campaigns, Import, 
 - Drafts are immutable versions (`insertVersion` / `addVersion`); approvals are bound to content hash + recipient + channel and re-validated (`revalidateApproval`). Never update version content in place.
 - Simulated (mock) drafts stay out of real stats. No send code; copy is not sending; `manually_sent` is the user's own statement.
 
+## Efficiency rules (permanent)
+- Read only files relevant to the task; never re-read the whole spec/repo. Existing docs are the source of truth.
+- Reuse existing components/services/utilities; make incremental changes, don't rewrite working code.
+- No unnecessary subagents, parallel agents or extended reasoning for routine work.
+- Targeted tests while implementing; full regression only at phase completion. Mutation-test only NEW critical safety/security guards.
+- Minimal screenshots and browser re-verification. Don't over-engineer for hypothetical future needs.
+- Concise progress updates and final reports; don't repeat documented implementation details. Combine compatible operations; favour implementation over planning/narration.
+- Always preserve existing user data and critical safety controls.
+
 ## Rules
 - Never fabricate facts; label verified / user-provided / hypothesis / unknown. Nothing is "verified" by being entered/imported.
 - No send code. `DRY_RUN` stays true. Human approval before any external communication. Never auto-lift suppression; never overwrite data on import/merge without explicit choice.
