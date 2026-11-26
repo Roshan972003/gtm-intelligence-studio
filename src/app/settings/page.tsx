@@ -10,13 +10,16 @@ import { CustomFieldsAdmin, SuppressionAdmin } from "@/components/crm/settings-a
 import { AiSettings } from "@/components/crm/ai-settings";
 import { getProviderStatus } from "@/server/ai/provider";
 import { getResearchSettings } from "@/server/research/settings";
+import { getOutreachSettings } from "@/server/outreach/settings";
+import { listSenders } from "@/server/outreach/senders";
+import { OutreachSettingsPanel } from "@/components/outreach/settings-panel";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const c = await getContext(); const mode = resolveDbMode();
-  const [defs, sups, provider, research] = await Promise.all([listFieldDefs(c), listSuppressions(c), getProviderStatus(c), getResearchSettings(c)]);
+  const [defs, sups, provider, research, outreach, senders] = await Promise.all([listFieldDefs(c), listSuppressions(c), getProviderStatus(c), getResearchSettings(c), getOutreachSettings(c), listSenders(c)]);
   const rows: [string, string, React.ReactNode][] = [
     ["Product name", "NEXT_PUBLIC_APP_NAME", <span key="a">{brand.name}</span>],
     ["DRY_RUN", "DRY_RUN", <Badge key="b" tone={runtime.dryRun ? "success" : "warning"}>{runtime.dryRun ? "Enabled (default)" : "Disabled"}</Badge>],
@@ -30,6 +33,7 @@ export default async function SettingsPage() {
       <div><h2 className="text-lg font-semibold tracking-tight">Settings</h2><p className="max-w-2xl text-[13px] text-muted">Runtime configuration comes from environment variables and is never exposed to the browser. Custom fields and the suppression list are managed here.</p></div>
       <Card className="divide-y divide-border">{rows.map(([k, env, v]) => <div key={k} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div><div className="text-[13px] font-medium">{k}</div><code className="font-mono text-[11px] text-muted">{env}</code></div>{v}</div>)}</Card>
       <AiSettings status={provider} settings={research} />
+      <OutreachSettingsPanel senders={senders.map((x) => ({ id: x.id, label: x.label, name: x.name, email: x.email, designation: x.designation, organisation: x.organisation, affiliation: x.affiliation, intro: x.intro, signature: x.signature, contactDetails: x.contactDetails, profileLinks: x.profileLinks, approvedClaims: x.approvedClaims, isDefault: x.isDefault }))} settings={outreach} />
       <CustomFieldsAdmin defs={defs} />
       <SuppressionAdmin items={sups.map((x) => ({ id: x.s.id, kind: x.s.kind, value: x.s.value, reason: x.s.reason, source: x.s.source, createdAt: x.s.createdAt, liftedAt: x.s.liftedAt, prospectName: x.prospectName, companyName: x.companyName }))} />
     </div>

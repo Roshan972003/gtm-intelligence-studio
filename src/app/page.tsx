@@ -12,6 +12,8 @@ import { SECTIONS } from "@/lib/instructions/fields";
 import { formatDate } from "@/lib/utils";
 import { overviewStats } from "@/server/services/dashboard";
 import { researchStats, listJobs } from "@/server/research/queries";
+import { outreachStats } from "@/server/outreach/queries";
+import { DraftStatusBadge } from "@/components/outreach/bits";
 import { JobStatusBadge } from "@/components/research/bits";
 import { OverviewQuickAdd } from "@/components/crm/overview-quick-add";
 import { ActivityTimeline } from "@/components/crm/bits";
@@ -19,7 +21,7 @@ import { ActivityTimeline } from "@/components/crm/bits";
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
-  const ctx = await getContext(); const state = await readState(ctx); const st = await overviewStats(ctx); const rs = await researchStats(ctx); const recentJobs = await listJobs(ctx, { limit: 5 });
+  const ctx = await getContext(); const state = await readState(ctx); const st = await overviewStats(ctx); const rs = await researchStats(ctx); const os = await outreachStats(ctx); const recentJobs = await listJobs(ctx, { limit: 5 });
   const v = latestVersion(state);
   const res = resolveInstructions(state.draft, { scopes: ["global"] });
   const total = SECTIONS.reduce((n, s) => n + s.fields.length, 0);
@@ -57,6 +59,16 @@ export default async function OverviewPage() {
         </div>
         {rs.simulatedRuns > 0 && <p className="mt-2 text-xs text-warning">{rs.simulatedRuns} run(s) used the mock provider. Simulated results are stored separately and excluded from every figure above.</p>}
         {recentJobs.length > 0 && <Card className="mt-3 divide-y divide-border">{recentJobs.map((r) => <Link key={r.j.id} href={`/research/${r.j.id}`} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px] hover:bg-subtle"><span className="min-w-0 flex-1 truncate font-medium">{r.companyName}</span><JobStatusBadge status={r.j.status} /><Badge tone="outline">{r.j.mode}</Badge>{r.j.simulated && <Badge tone="warning">Simulated</Badge>}<span className="text-xs text-muted">{formatDate(r.j.createdAt.toISOString())}</span></Link>)}</Card>}
+      </section>
+
+      <section aria-labelledby="outreach-stats">
+        <div className="mb-2 flex items-center justify-between"><h3 id="outreach-stats" className="text-xs font-medium uppercase tracking-wide text-muted">Outreach drafts (real data only; nothing is sent by this app)</h3><Link href="/outreach" className="text-xs text-primary underline">Outreach Studio</Link></div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {([["Prospects ready for generation", os.readyForGeneration], ["Prospects with drafts", os.prospectsWithDrafts], ["Emails generated", os.emails], ["LinkedIn messages generated", os.linkedin], ["Drafts requiring review", os.requireReview], ["Quality-blocked drafts", os.qualityBlocked], ["Approved drafts", os.approved], ["Manually reported sent", os.manuallySent], ["Avg internal quality score", os.avgScore === null ? "–" : `${os.avgScore} (n=${os.scoreSample})`], ["AI requests (outreach)", os.aiCalls], ["Cache hits (outreach)", os.cacheHits], ["Active generation jobs", os.activeJobs]] as [string, number | string][]).map(([k, v]) => <Link key={k} href="/outreach/library" className="rounded-lg border border-border bg-surface px-3.5 py-3 hover:bg-subtle"><div className="text-[11px] text-muted">{k}</div><div className="text-xl font-semibold tabular-nums">{v}</div></Link>)}
+        </div>
+        <p className="mt-2 text-xs text-muted">Reply rate, conversion rate and discovery outcomes are unavailable until replies and conversations are actually collected (Phase 6+). The score is an internal heuristic, not a prediction.</p>
+        {os.simulatedDrafts > 0 && <p className="mt-1 text-xs text-warning">{os.simulatedDrafts} simulated draft(s) (mock provider) are excluded from every figure above.</p>}
+        {os.recent.length > 0 && <Card className="mt-3 divide-y divide-border">{os.recent.map((r) => <Link key={r.id} href="/outreach/library" className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px] hover:bg-subtle"><span className="min-w-0 flex-1 truncate font-medium">{r.prospectName}</span><Badge tone="outline">{r.kind.replace(/_/g, " ")}</Badge><DraftStatusBadge status={r.status} />{r.simulated && <Badge tone="warning">Simulated</Badge>}<span className="text-xs text-muted">{formatDate(r.createdAt.toISOString())}</span></Link>)}</Card>}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">

@@ -14,7 +14,7 @@ import { getOutreachSettings } from "./settings";
 export const ITEM_ACTIVE = ["queued", "preparing", "generating", "evaluating", "refining"] as const;
 export const JOB_ACTIVE = ["queued", "preparing", "generating", "evaluating", "refining"] as const;
 export type GenJobRow = typeof generationJobs.$inferSelect; export type GenItemRow = typeof generationJobItems.$inferSelect;
-export type GenConfig = { kinds: AssetKind[]; campaignId?: string | null; strategy?: StrategyId | "auto"; senderId?: string | null; temporaryInstructions?: string | null; variations?: number; useDraftInstructions?: boolean; refine?: boolean; forceRefresh?: boolean };
+export type GenConfig = { kinds: AssetKind[]; campaignId?: string | null; strategy?: StrategyId | "auto"; senderId?: string | null; temporaryInstructions?: string | null; variations?: number; useDraftInstructions?: boolean; refine?: boolean; forceRefresh?: boolean; primaryQuestion?: string | null; userStrategy?: string | null; temporaryMandatory?: boolean };
 const own = (c: Ctx, id: string) => and(eq(generationJobs.workspaceId, c.ws), eq(generationJobs.id, id));
 const zero = (): Counters & { itemsCompleted: number; itemsFailed: number; itemsBlocked: number; itemsCancelled: number; itemsTotal: number } => ({ aiCalls: 0, aiCacheHits: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, budget: 0, itemsCompleted: 0, itemsFailed: 0, itemsBlocked: 0, itemsCancelled: 0, itemsTotal: 0 });
 const aborts = new Map<string, AbortController>();
@@ -29,7 +29,7 @@ export async function previewBatch(c: Ctx, o: { prospectIds: string[]; config: G
   let provider: AiProvider | null = null; let providerError: string | null = null; try { provider = await getAiProvider(c); } catch (e) { providerError = e instanceof Error ? e.message : "AI provider unavailable"; }
   const items: BatchPreview["items"] = []; let eff: BatchPreview["effectiveInstructions"] = { mode: "none", versionNumber: null, blockCount: 0, conflicts: 0 };
   for (const id of ids) {
-    const ctx = await buildContext(c, { prospectId: id, kinds: o.config.kinds, campaignId: o.config.campaignId, senderId: o.config.senderId, temporaryInstructions: o.config.temporaryInstructions, useDraftInstructions: o.config.useDraftInstructions, strategy: o.config.strategy, provider: provider ?? { simulated: true, id: "none", defaultModel: "" } });
+    const ctx = await buildContext(c, { prospectId: id, kinds: o.config.kinds, campaignId: o.config.campaignId, senderId: o.config.senderId, temporaryInstructions: o.config.temporaryInstructions, useDraftInstructions: o.config.useDraftInstructions, strategy: o.config.strategy, primaryQuestion: o.config.primaryQuestion, temporaryMandatory: o.config.temporaryMandatory, provider: provider ?? { simulated: true, id: "none", defaultModel: "" } });
     items.push({ prospectId: id, name: ctx.prospect.displayName ?? ctx.prospect.firstName ?? "Unnamed prospect", readiness: ctx.readiness });
     if (items.length === 1) eff = { mode: ctx.instructionMode, versionNumber: ctx.effective.published?.number ?? null, blockCount: ctx.effective.resolution.included.length, conflicts: ctx.effective.resolution.conflicts.length };
   }
@@ -89,7 +89,7 @@ export async function runGenerationJob(c: Ctx, jobId: string, depsIn?: JobDeps):
       if (cur?.cancel || ac.signal.aborted) { await c.db.update(generationJobItems).set({ status: "cancelled", updatedAt: new Date() }).where(and(eq(generationJobItems.jobId, jobId), eq(generationJobItems.status, "queued"))); break; }
       if (!next) break;
       await setItem(c, next.id, { status: "preparing", attempt: next.attempt + 1 }); await bump(c, jobId, { status: "preparing", stage: next.prospectId });
-      const input: PackageInput = { prospectId: next.prospectId, kinds: cfg.kinds, campaignId: cfg.campaignId, strategy: cfg.strategy, senderId: cfg.senderId, temporaryInstructions: cfg.temporaryInstructions, useDraftInstructions: cfg.useDraftInstructions, variations: cfg.variations, refine: cfg.refine, forceRefresh: cfg.forceRefresh };
+      const input: PackageInput = { prospectId: next.prospectId, kinds: cfg.kinds, campaignId: cfg.campaignId, strategy: cfg.strategy, senderId: cfg.senderId, temporaryInstructions: cfg.temporaryInstructions, useDraftInstructions: cfg.useDraftInstructions, variations: cfg.variations, refine: cfg.refine, forceRefresh: cfg.forceRefresh, primaryQuestion: cfg.primaryQuestion, userStrategy: cfg.userStrategy, temporaryMandatory: cfg.temporaryMandatory };
       try {
         const r = await generatePackage(c, input, { provider: deps.provider, store: deps.store, signal: ac.signal, onStage: async (st) => { await setItem(c, next.id, { status: st === "evaluating" ? "evaluating" : st }); await bump(c, jobId, { status: st, stage: next.prospectId }); } });
         if (!r.ok) await setItem(c, next.id, { status: "blocked", readiness: r.readiness, error: r.readiness.blockingReasons[0] ?? "Not ready" });

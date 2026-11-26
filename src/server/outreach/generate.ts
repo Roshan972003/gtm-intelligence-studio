@@ -88,8 +88,7 @@ export async function generatePackage(c: Ctx, input: PackageInput, deps?: Partia
   // ---- call 1: combined strategy + candidate generation ----
   await deps?.onStage?.("generating");
   const g = generatePrompts({ instructionsText: ctx.instructionText, input: gi, genericPhrases: settings.genericPhrases });
-  let gen: AiResult<ReturnType<typeof GenerateOutputSchema.parse>>;
-  gen = await runStructured({ agent: "outreach.generate", ...g, schema: GenerateOutputSchema, maxOutputTokens: settings.maxOutputTokens, timeoutMs: settings.aiTimeoutMs, forceRefresh: input.forceRefresh, cacheSalt: cacheSaltFor(ctx, { strategy: chosen, assets, s: settings, purpose: "gen" }) }, provider, { store, signal });
+  const gen: AiResult<ReturnType<typeof GenerateOutputSchema.parse>> = await runStructured({ agent: "outreach.generate", ...g, schema: GenerateOutputSchema, maxOutputTokens: settings.maxOutputTokens, timeoutMs: settings.aiTimeoutMs, forceRefresh: input.forceRefresh, cacheSalt: cacheSaltFor(ctx, { strategy: chosen, assets, s: settings, purpose: "gen" }) }, provider, { store, signal });
   addUsage(counters, gen);
 
   // ---- deterministic validation of every candidate (AI output is untrusted) ----

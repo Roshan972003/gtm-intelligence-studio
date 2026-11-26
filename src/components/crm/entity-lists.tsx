@@ -96,6 +96,7 @@ export function ProspectsList({ data, facets, views, archived }: { data: Page<Pr
     { id: "designation", label: "Designation", cell: (r) => dim(r.designation) },
     { id: "channels", label: "Channels", cell: (r) => <span className="flex gap-1">{r.email && <Badge title={r.emailIsShared ? "Shared inbox" : "Email"}>{r.emailIsShared ? "email·shared" : "email"}</Badge>}{r.linkedinCanonical && <Badge>linkedin</Badge>}</span> },
     { id: "status", label: "Engagement", cell: (r) => <StatusBadge status={r.engagementStatus} /> },
+    { id: "outreach", label: "Outreach", cell: (r) => (r.suppressed ? <span className="text-xs text-muted">Suppressed</span> : <Link href={`/outreach?prospect=${r.id}`} className="text-xs text-primary underline">Draft outreach</Link>) },
     { id: "priority", label: "Priority", sort: "priority", cell: (r) => <PriorityBadge p={r.priority} /> },
     { id: "completeness", label: "Completeness", sort: "completeness", cell: (r) => <Completeness value={r.completeness} /> },
     { id: "tags", label: "Tags", cell: (r) => <Tags t={r.tags} /> },

@@ -9,6 +9,7 @@ import { getFieldInfo, listFacts } from "@/server/services/provenance";
 import { listFieldDefs } from "@/server/services/custom-fields";
 import { listEntityInstructions } from "@/server/services/entity-instructions";
 import { listSuppressions } from "@/server/services/suppression";
+import { companyOutreach } from "@/server/outreach/queries";
 import { isDomainError } from "@/server/services/errors";
 import { CompanyProfile } from "@/components/crm/company-profile";
 import { companyIntelligence } from "@/server/research/queries";
@@ -27,5 +28,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
   const active = sups.filter((x) => x.s.companyId === id).map((x) => ({ id: x.s.id, reason: x.s.reason, createdAt: x.s.createdAt }));
   const domainSup = company.domain ? sups.some((x) => x.s.kind === "domain" && x.s.value === company.domain) : false;
   return <CompanyProfile company={company} people={people.map((x) => ({ id: x.p.id, displayName: x.p.displayName, email: x.p.email, designation: x.p.designation, engagementStatus: x.p.engagementStatus, linkedinCanonical: x.p.linkedinCanonical, suppressed: x.suppressed }))}
-    campaigns={campaigns} campaignOptions={options.filter((o) => o.status !== "archived").map((o) => ({ id: o.id, name: o.name }))} events={events} intel={intel as never} info={info} facts={facts as never} defs={defs} instructions={instructions} suppressions={active} suppressed={active.length > 0 || domainSup} />;
+    campaigns={campaigns} campaignOptions={options.filter((o) => o.status !== "archived").map((o) => ({ id: o.id, name: o.name }))} events={events} intel={intel as never} info={info} facts={facts as never} defs={defs} instructions={instructions} suppressions={active} suppressed={active.length > 0 || domainSup} outreach={await companyOutreachProps(c, id)} />;
+}
+
+async function companyOutreachProps(c: Awaited<ReturnType<typeof getContext>>, id: string) {
+  const o = await companyOutreach(c, id);
+  return { companyId: id, data: { ...o, recent: o.recent.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })) } };
 }

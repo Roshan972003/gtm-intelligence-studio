@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Beaker, Check, ExternalLink, MessagesSquare, PenLine, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, Beaker, Check, ExternalLink, MessagesSquare, ShieldCheck, Sparkles } from "lucide-react";
+import { ProspectOutreach } from "@/components/outreach/prospect-outreach";
 import { Badge, Button, Card, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/primitives";
 import { PROSPECT_OUTREACH, PROSPECT_SECTIONS } from "@/lib/crm/form-config";
 import { archiveProspectsAction, companyOptionsAction, deleteProspectAction, updateProspectAction } from "@/app/actions/crm";
@@ -46,6 +47,7 @@ function CompanyPicker({ prospectId, company }: { prospectId: string; company: {
 }
 
 export function ProspectProfile(p: {
+  outreach: React.ComponentProps<typeof ProspectOutreach>;
   prospect: Rec; company: { id: string; name: string; domain: string | null } | null; checks: ReadinessCheck[]; readyPct: number; ready: boolean; eligibility: { eligible: boolean; reasons: string[] };
   campaigns: { id: string; name: string; status: string }[]; campaignOptions: { id: string; name: string }[]; events: TimelineEvent[]; info: Record<string, FieldInfo>; facts: FactRow[]; defs: Def[];
   instructions: { id: string; title: string; description: string; category: string; priority: number; enabled: boolean; classification: string; updatedAt: Date | string }[]; suppressed: boolean; intelligence: never;
@@ -102,7 +104,7 @@ export function ProspectProfile(p: {
               <div className="flex items-center gap-2"><ShieldCheck className={cn("h-4 w-4", p.eligibility.eligible ? "text-success" : "text-danger")} /><h4 className="text-sm font-medium">Contact eligibility</h4><Badge tone={p.eligibility.eligible ? "success" : "danger"}>{p.eligibility.eligible ? "Eligible in principle" : "Not eligible"}</Badge></div>
               {p.eligibility.reasons.length > 0 ? <ul className="list-disc pl-5 text-[13px]">{p.eligibility.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p className="text-xs text-muted">No suppression or channel problems. Eligibility is only the safety gate; sending still needs generation, quality checks and your approval in later phases. DRY_RUN is on and nothing is sent.</p>}
             </Card>
-            <FutureEmpty icon={PenLine} phase={4} title="No outreach drafted">Drafts, approvals and send events will appear here. This app has not generated, approved or sent anything for this person.</FutureEmpty>
+            <ProspectOutreach {...p.outreach} />
           </div></TabsContent>
           <TabsContent value="conversations"><FutureEmpty icon={MessagesSquare} phase={6} title="No conversations">Replies, meeting notes and transcripts will be captured in Phase 6.</FutureEmpty></TabsContent>
           <TabsContent value="discovery"><FutureEmpty icon={Beaker} phase={7} title="No discovery findings">Evidence-linked findings from real conversations arrive in Phase 7. Your objectives and questions for this person live under Personalisation.</FutureEmpty></TabsContent>

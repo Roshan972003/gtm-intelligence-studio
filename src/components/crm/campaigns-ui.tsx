@@ -34,7 +34,7 @@ export function CampaignProfile(p: { campaign: Record<string, unknown>; members:
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-2"><div><div className="flex items-center gap-2"><h2 className="text-xl font-semibold tracking-tight">{c.name}</h2><Badge tone={c.status === "active" ? "success" : "neutral"}>{c.status}</Badge><PriorityBadge p={c.priority} /></div><p className="mt-1 text-[13px] text-muted">{p.members.companies.length} companies · {p.members.prospects.length} prospects · membership only – nothing is sent.</p></div>
-        <a href={`/api/export/campaign/${c.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-[13px] hover:bg-subtle"><Download className="h-3.5 w-3.5" />Export members</a></div>
+        <div className="flex flex-wrap gap-2"><a href={`/outreach/bulk?campaign=${c.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-[13px] hover:bg-subtle">Draft outreach for members</a><a href={`/api/export/campaign/${c.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-[13px] hover:bg-subtle"><Download className="h-3.5 w-3.5" />Export members</a></div></div>
       <Tabs defaultValue="overview">
         <TabsList aria-label="Campaign sections">{[["overview", "Overview"], ["members", "Members"], ["instructions", `Instructions (${p.instructions.length})`], ["activity", "Activity"]].map(([v, l]) => <TabsTrigger key={v} value={v}>{l}</TabsTrigger>)}</TabsList>
         <div className="pt-4">

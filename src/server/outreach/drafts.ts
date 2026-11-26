@@ -12,7 +12,7 @@ import { wordCount } from "@/lib/outreach/checks";
 import { buildContext, type OutreachContext } from "./context";
 import { evaluateText, type StoredClaim } from "./evaluate";
 import { getOutreachSettings } from "./settings";
-import type { Channel, DraftStatus } from "@/lib/outreach/schemas";
+import type { Channel } from "@/lib/outreach/schemas";
 
 export type DraftRow = typeof outreachDrafts.$inferSelect;
 export type VersionRow = typeof outreachDraftVersions.$inferSelect;
@@ -42,7 +42,6 @@ const own = (c: Ctx, id: string) => and(eq(outreachDrafts.workspaceId, c.ws), eq
 export async function getDraft(c: Ctx, id: string): Promise<DraftRow> { const [d] = await c.db.select().from(outreachDrafts).where(own(c, id)); if (!d) throw new DomainError("not_found", "Draft not found"); return d; }
 export async function getVersion(c: Ctx, id: string): Promise<VersionRow> { const [v] = await c.db.select().from(outreachDraftVersions).where(and(eq(outreachDraftVersions.workspaceId, c.ws), eq(outreachDraftVersions.id, id))); if (!v) throw new DomainError("not_found", "Version not found"); return v; }
 async function currentVersion(c: Ctx, d: DraftRow) { if (!d.currentVersionId) throw new DomainError("not_found", "Draft has no content"); return getVersion(c, d.currentVersionId); }
-const statusFor = (e: Evaluation, base: "manually_edited" | "generated" = "generated"): DraftStatus => (e.blocking ? "quality_blocked" : base === "manually_edited" ? "manually_edited" : e.status);
 
 /** Rebuild the live context (current suppression, evidence eligibility, instructions) for an existing draft – used to RE-EVALUATE without any AI call. */
 export async function contextForDraft(c: Ctx, d: DraftRow, o: { simulated?: boolean } = {}): Promise<{ ctx: OutreachContext; pkg: PackageRow | null }> {
