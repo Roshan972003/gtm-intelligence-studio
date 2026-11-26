@@ -16,7 +16,7 @@ import { evaluateText, refsToIds, withSignature, type StoredClaim } from "./eval
 import { insertVersion } from "./drafts";
 import { getOutreachSettings, type OutreachSettings } from "./settings";
 
-export type PackageInput = Omit<ContextInput, "kinds" | "provider"> & { kinds?: AssetKind[]; variations?: number; forceRefresh?: boolean; refine?: boolean };
+export type PackageInput = Omit<ContextInput, "kinds" | "provider"> & { kinds?: AssetKind[]; variations?: number; forceRefresh?: boolean; refine?: boolean; /** first email slot number (adding a variation later continues the numbering) */ startSlot?: number; /** openings of existing drafts the new candidate must NOT resemble */ differFrom?: string[] };
 export type Counters = { aiCalls: number; aiCacheHits: number; inputTokens: number; outputTokens: number; costUsd: number | null; budget: number };
 export type GenerationDeps = { provider: AiProvider; store: AiStore; signal?: AbortSignal; onStage?: (stage: "preparing" | "generating" | "evaluating" | "refining") => Promise<void> | void };
 export type PackageResult =
@@ -30,10 +30,10 @@ const ANGLES = [
 ];
 const extraAngle = (n: number) => `Another materially different angle (#${n}) – e.g. peer-style curiosity, a hedged workflow question or a feedback request. Must not resemble the other emails.`;
 
-export function planAssets(kinds: AssetKind[], variations: number, s: OutreachSettings): AssetRequest[] {
+export function planAssets(kinds: AssetKind[], variations: number, s: OutreachSettings, startSlot = 1): AssetRequest[] {
   const out: AssetRequest[] = []; const uniq = [...new Set(kinds.length ? kinds : (["email"] as AssetKind[]))];
   for (const k of uniq) {
-    if (k === "email") for (let n = 1; n <= variations; n++) out.push({ key: `email:${n}`, kind: k, channel: "email", slot: n, angle: ANGLES[n - 1] ?? extraAngle(n), conditional: false });
+    if (k === "email") for (let n = startSlot; n < startSlot + variations; n++) out.push({ key: `email:${n}`, kind: k, channel: "email", slot: n, angle: ANGLES[n - 1] ?? extraAngle(n), conditional: false });
     else out.push({ key: k, kind: k, channel: channelOf(k), slot: 1, angle: k === "linkedin_connection" ? "A short connection note: a reason to connect, no pitch, a question is optional." : k.endsWith("followup") ? "A brief, conditional follow-up that does not claim any earlier message was sent or answered." : "A conversational LinkedIn message written for the channel (not a shortened email).", conditional: isConditionalKind(k) });
   }
   void s; return out;
@@ -80,10 +80,10 @@ export async function generatePackage(c: Ctx, input: PackageInput, deps?: Partia
   if (!readiness.canGenerate) { await logEvent(c.db, c, { entityType: "prospect", entityId: ctx.prospect.id, companyId: ctx.company?.id ?? null, type: "outreach.blocked", summary: "Outreach generation blocked", meta: { reasons: readiness.items.filter((x) => x.severity === "block" || x.severity === "info_needed").map((x) => x.code) } }); return { ok: false, blocked: true, readiness, counters }; }
   const usableKinds = kinds.filter((k) => readiness.usableChannels.includes(channelOf(k)));
   if (!usableKinds.length) return { ok: false, blocked: true, readiness, counters };
-  const variations = Math.max(1, Math.min(input.variations ?? settings.variations, 6)); const assets = planAssets(usableKinds, variations, settings);
+  const variations = Math.max(1, Math.min(input.variations ?? settings.variations, 6)); const assets = planAssets(usableKinds, variations, settings, input.startSlot ?? 1);
   const chosen: StrategyId = input.strategy && input.strategy !== "auto" && (STRATEGIES as readonly string[]).includes(input.strategy) && ctx.strategies.find((x) => x.strategy === input.strategy)?.eligible ? (input.strategy as StrategyId) : (ctx.strategies.find((x) => x.eligible)?.strategy ?? "discovery");
   if (input.strategy && input.strategy !== "auto" && chosen !== input.strategy) notes.push(`The strategy “${input.strategy}” is not eligible for this sender/recipient; “${chosen}” was used instead.`);
-  const gi = toGenerateInput(ctx, assets, settings, chosen);
+  const gi = { ...toGenerateInput(ctx, assets, settings, chosen), extraAngles: (input.differFrom ?? []).map((t) => t.slice(0, 200)).slice(0, 6) };
 
   // ---- call 1: combined strategy + candidate generation ----
   await deps?.onStage?.("generating");
@@ -147,7 +147,8 @@ export async function generatePackage(c: Ctx, input: PackageInput, deps?: Partia
     } catch (e) { if (e instanceof AiError && e.code === "cancelled") throw e; notes.push(`Refinement failed (${e instanceof Error ? e.message : "error"}); the original draft was kept.`); }
   } else if (wantsRefine) notes.push("AI budget did not allow a refinement round.");
 
-  // ---- persist: package + drafts + immutable versions ----
+  // ---- persist: package + drafts + immutable versions (ONE transaction: a cancelled/failed run never leaves a partial draft) ----
+  if (signal?.aborted) throw new AiError("cancelled", "Cancelled");
   const eff = ctx.effective; const [pkg] = await c.db.transaction(async (tx) => {
     const instructionSnapshot = { compiledText: ctx.instructionText, contentHash: eff.resolution.contentHash, blockIds: eff.resolution.included.map((d) => d.block.id), published: eff.published, draftTesting: ctx.instructionMode === "draft_testing", mode: ctx.instructionMode, temporary: ctx.temporary, unchecked: ctx.rules.unchecked };
     const evidenceSnapshot = { items: ctx.allow.items.map(({ id, ref, tier, claim, excerpt, sourceUrl, sourceTitle, scope, category, confidence, hash, simulated }) => ({ id, ref, tier, claim, excerpt, sourceUrl, sourceTitle, scope, category, confidence, hash, simulated })), excluded: ctx.allow.excluded, hash: ctx.allow.hash };
