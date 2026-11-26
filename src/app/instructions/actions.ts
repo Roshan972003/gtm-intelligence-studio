@@ -1,6 +1,7 @@
 "use server";
 import { z } from "zod";
-import { mutate, readState } from "@/server/store";
+import { mutate, readState } from "@/server/repos/instructions";
+import { getContext } from "@/server/db/context";
 import { InstructionSnapshotSchema, SCOPES, type InstructionState } from "@/lib/instructions/types";
 import { publish, restoreVersion, saveDraft, withAudit, latestVersion } from "@/lib/instructions/state";
 import { resolveInstructions } from "@/lib/instructions/resolve";
@@ -13,7 +14,7 @@ export type SaveResponse = { ok: true; revision: number; draftUpdatedAt: string;
 export async function saveDraftAction(snapshot: unknown, baseRevision: number): Promise<SaveResponse> {
   const parsed = InstructionSnapshotSchema.safeParse(snapshot);
   if (!parsed.success) return { ok: false, reason: "invalid", message: parsed.error.issues[0]?.message ?? "Invalid draft" };
-  return mutate(async (s) => {
+  return mutate(await getContext(), (s) => {
     const r = saveDraft(s, parsed.data, baseRevision);
     if (!r.ok) return { state: s, result: { ok: false, reason: "stale", message: "The draft was changed in another tab. Reload to continue." } as SaveResponse };
     const stamps = Object.fromEntries(r.state.draft.blocks.map((b) => [b.id, { createdAt: b.createdAt, updatedAt: b.updatedAt }]));
@@ -24,25 +25,25 @@ export async function saveDraftAction(snapshot: unknown, baseRevision: number): 
 export type StateResponse = { ok: true; state: InstructionState } | { ok: false; message: string };
 
 export async function publishAction(note: string): Promise<StateResponse> {
-  return mutate(async (s) => {
+  return mutate(await getContext(), (s) => {
     const r = publish(s, String(note ?? ""));
     return "error" in r ? { state: s, result: { ok: false, message: r.error } as StateResponse } : { state: r.state, result: { ok: true, state: r.state } as StateResponse };
   });
 }
 
 export async function restoreAction(versionId: string): Promise<StateResponse> {
-  return mutate(async (s) => {
+  return mutate(await getContext(), (s) => {
     const r = restoreVersion(s, String(versionId));
     return "error" in r ? { state: s, result: { ok: false, message: r.error } as StateResponse } : { state: r, result: { ok: true, state: r } as StateResponse };
   });
 }
 
 export async function recordAuditAction(action: string, detail: string): Promise<void> {
-  await mutate((s) => ({ state: withAudit(s, String(action).slice(0, 40), String(detail).slice(0, 300)), result: undefined }));
+  await mutate(await getContext(), (s) => ({ state: withAudit(s, String(action).slice(0, 40), String(detail).slice(0, 300)), result: undefined }));
 }
 
 export async function loadSamplesAction(): Promise<StateResponse> {
-  return mutate((s) => {
+  return mutate(await getContext(), (s) => {
     const next = saveDraft(s, { fields: s.draft.fields, blocks: [...s.draft.blocks, ...sampleBlocks()] }, s.revision);
     if (!next.ok) return { state: s, result: { ok: false, message: "Draft changed; reload." } as StateResponse };
     const st = withAudit(next.state, "samples", "Loaded synthetic sample blocks (disabled)");
@@ -65,7 +66,7 @@ export type PlaygroundResponse =
 export async function runPlaygroundAction(input: unknown): Promise<PlaygroundResponse> {
   const p = PlaygroundInput.safeParse(input);
   if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? "Invalid input" };
-  const state = await readState();
+  const state = await readState(await getContext());
   const v = latestVersion(state);
   if (p.data.source === "published" && !v) return { ok: false, message: "No published version yet. Publish first, or test the draft." };
   const snap = p.data.source === "published" ? v!.snapshot : state.draft;

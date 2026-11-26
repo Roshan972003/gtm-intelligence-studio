@@ -3,7 +3,8 @@ import { ArrowRight, CheckCircle2, Circle, Inbox } from "lucide-react";
 import { Badge, Card, EmptyState } from "@/components/ui/primitives";
 import { NAV } from "@/config/nav";
 import { runtime } from "@/config/runtime";
-import { readState } from "@/server/store";
+import { readState } from "@/server/repos/instructions";
+import { getContext } from "@/server/db/context";
 import { isDirty, latestVersion } from "@/lib/instructions/state";
 import { resolveInstructions } from "@/lib/instructions/resolve";
 import { SECTIONS } from "@/lib/instructions/fields";
@@ -12,7 +13,7 @@ import { formatDate } from "@/lib/utils";
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
-  const state = await readState();
+  const state = await readState(await getContext());
   const v = latestVersion(state);
   const res = resolveInstructions(state.draft, { scopes: ["global"] });
   const total = SECTIONS.reduce((n, s) => n + s.fields.length, 0);

@@ -11,6 +11,7 @@ export const SCOPES = [
   "analytics",
   "ai_chat",
   "campaign",
+  "company",
   "prospect",
 ] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -26,6 +27,7 @@ export const SCOPE_LABELS: Record<Scope, string> = {
   analytics: "Analytics",
   ai_chat: "AI chat",
   campaign: "Campaign-specific",
+  company: "Company-specific",
   prospect: "Prospect-specific",
 };
 
@@ -67,7 +69,7 @@ export const InstructionBlockSchema = z.object({
   description: z.string().max(8000),
   category: z.enum(CATEGORIES),
   scope: z.enum(SCOPES),
-  /** campaign / prospect id the block is bound to (only meaningful for those scopes) */
+  /** campaign / company / prospect id the block is bound to (only meaningful for those scopes) */
   scopeTarget: z.string().max(200).optional(),
   /** 1 (lowest) – 5 (highest) */
   priority: z.number().int().min(1).max(5),
@@ -128,5 +130,8 @@ export type ResolutionContext = {
   /** scopes that are active for the task, e.g. ["email","follow_up"] */
   scopes: Scope[];
   campaignId?: string;
+  /** a prospect/company can belong to several campaigns */
+  campaignIds?: string[];
+  companyId?: string;
   prospectId?: string;
 };

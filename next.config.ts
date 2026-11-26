@@ -1,16 +1,12 @@
 import type { NextConfig } from "next";
 
-// ADR-0002: cacheComponents/partialPrefetching from the scaffold are disabled in Phase 1.
-// Our pages read a local file store at request time; revisit when moving to Neon (Phase 2+).
+// ADR-0002: cacheComponents/partialPrefetching from the scaffold are disabled.
 const nextConfig: NextConfig = {
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+  // PGlite ships WASM + data files that must not be bundled.
+  serverExternalPackages: ["@electric-sql/pglite"],
+  // CSV uploads (≤5 MB, see lib/crm/csv.ts) travel through server actions.
+  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" } } },
 };
 
 export default nextConfig;

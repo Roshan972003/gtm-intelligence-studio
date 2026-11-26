@@ -1,8 +1,10 @@
 /**
- * Postgres (Neon) schema – Drizzle. See docs/adr/0004-storage.md.
- * Phase 1 only *uses* the instruction tables at runtime (via the JSON file store, same shape);
- * the rest is the agreed foundation so later phases add behaviour, not tables.
- * Every tenant-owned table carries workspace_id (workspace-level isolation).
+ * Postgres schema (Drizzle). Runs unchanged on Neon (production) and PGlite (local, real Postgres in WASM).
+ * See docs/adr/0006-persistence.md. Every tenant-owned table carries workspace_id; services always filter by it.
+ * Status-like columns are text validated by Zod in the app (cheap to evolve; no enum migrations).
+ * Phase 2 tables: instruction_*, entity_instructions, companies, prospects, campaigns(+members), identity_aliases,
+ * field_facts, custom_field_defs, suppression_list, activity_events, import_*, saved_views, duplicate_dismissals.
+ * Later-phase tables (research, messages, conversations, …) are defined now so later phases add behaviour, not tables.
  */
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
@@ -11,19 +13,17 @@ const id = () => uuid("id").primaryKey().defaultRandom();
 const ts = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
 const ws = () => uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" });
 const stamps = { createdAt: ts("created_at"), updatedAt: ts("updated_at") };
+const arr = (name: string) => text(name).array().notNull().default(sql`'{}'::text[]`);
 
-export const scopeEnum = pgEnum("instruction_scope", ["global", "email", "linkedin", "research", "follow_up", "conversation_analysis", "customer_discovery", "analytics", "ai_chat", "campaign", "prospect"]);
-export const classificationEnum = pgEnum("instruction_classification", ["mandatory", "preferred"]);
 export const evidenceKindEnum = pgEnum("evidence_kind", ["verified_fact", "user_provided", "hypothesis", "unknown"]);
 export const confidenceEnum = pgEnum("confidence", ["high", "medium", "low"]);
 export const channelEnum = pgEnum("channel", ["email", "linkedin", "other"]);
-export const prospectStatusEnum = pgEnum("prospect_status", ["new", "researching", "ready", "contacted", "replied", "interviewed", "not_interested", "suppressed"]);
 export const replyClassEnum = pgEnum("reply_class", ["interested", "answered_discovery", "requested_info", "referred", "objection", "not_interested", "out_of_office", "unsubscribe", "bounce", "unclassified"]);
 export const messageStatusEnum = pgEnum("message_status", ["draft", "approved", "rejected", "sent", "dry_run"]);
 
 /* ---------- tenancy ---------- */
 export const users = pgTable("users", { id: id(), email: varchar("email", { length: 320 }).notNull().unique(), name: text("name"), ...stamps });
-export const workspaces = pgTable("workspaces", { id: id(), name: text("name").notNull(), ownerId: uuid("owner_id").references(() => users.id), ...stamps });
+export const workspaces = pgTable("workspaces", { id: id(), slug: text("slug").notNull().unique(), name: text("name").notNull(), ownerId: uuid("owner_id").references(() => users.id), ...stamps });
 export const workspaceMembers = pgTable("workspace_members", { workspaceId: ws(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }), role: text("role").notNull().default("owner") }, (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })]);
 export const workspaceSettings = pgTable("workspace_settings", {
   workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
@@ -33,37 +33,135 @@ export const workspaceSettings = pgTable("workspace_settings", {
   extra: jsonb("extra").notNull().default({}), updatedAt: ts("updated_at"),
 });
 
-/* ---------- master instructions ---------- */
-export const masterInstructions = pgTable("master_instructions", {
-  id: text("id").primaryKey(), workspaceId: ws(), title: text("title").notNull(), description: text("description").notNull(),
-  category: text("category").notNull(), scope: scopeEnum("scope").notNull(), scopeTarget: text("scope_target"),
-  priority: integer("priority").notNull().default(3), enabled: boolean("enabled").notNull().default(true),
-  classification: classificationEnum("classification").notNull().default("preferred"), position: integer("position").notNull(),
-  isSample: boolean("is_sample").notNull().default(false), ...stamps,
-}, (t) => [index("mi_ws_idx").on(t.workspaceId, t.position)]);
-/** Draft fields + published snapshots. snapshot = {fields, blocks}; content_hash = canonical fingerprint. */
+/* ---------- master instructions (Phase 1 semantics, now in Postgres) ---------- */
+/** Mutable draft (autosaved). `revision` gives optimistic concurrency. */
+export const instructionDrafts = pgTable("instruction_drafts", {
+  workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  fields: jsonb("fields").notNull().default({}), blocks: jsonb("blocks").notNull().default([]), revision: integer("revision").notNull().default(0), updatedAt: ts("updated_at"),
+});
+/** Append-only published snapshots. */
 export const instructionVersions = pgTable("instruction_versions", {
   id: text("id").primaryKey(), workspaceId: ws(), number: integer("number").notNull(), note: text("note").notNull().default(""),
   contentHash: text("content_hash").notNull(), snapshot: jsonb("snapshot").notNull(), publishedAt: ts("published_at"),
 }, (t) => [uniqueIndex("iv_ws_num").on(t.workspaceId, t.number)]);
-export const instructionDrafts = pgTable("instruction_drafts", { workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }), fields: jsonb("fields").notNull().default({}), revision: integer("revision").notNull().default(0), updatedAt: ts("updated_at") });
+/** Campaign / company / prospect instruction blocks. Edited independently of the versioned global configuration. */
+export const entityInstructions = pgTable("entity_instructions", {
+  id: uuid("id").primaryKey().defaultRandom(), workspaceId: ws(), entityType: text("entity_type").notNull(), entityId: uuid("entity_id").notNull(),
+  title: text("title").notNull(), description: text("description").notNull(), category: text("category").notNull().default("other"),
+  priority: integer("priority").notNull().default(3), enabled: boolean("enabled").notNull().default(true), classification: text("classification").notNull().default("preferred"),
+  position: integer("position").notNull().default(0), ...stamps,
+}, (t) => [index("ei_entity").on(t.workspaceId, t.entityType, t.entityId)]);
 export const promptVersions = pgTable("prompt_versions", { id: id(), agent: text("agent").notNull(), version: text("version").notNull(), template: text("template").notNull(), createdAt: ts("created_at") }, (t) => [uniqueIndex("pv_agent_ver").on(t.agent, t.version)]);
 
 /* ---------- companies, prospects, campaigns ---------- */
 export const companies = pgTable("companies", {
-  id: id(), workspaceId: ws(), name: text("name").notNull(), domain: text("domain"), website: text("website"), industry: text("industry"), size: text("size"), location: text("location"), description: text("description"), notes: text("notes"), ...stamps,
-}, (t) => [index("co_ws_name").on(t.workspaceId, t.name), uniqueIndex("co_ws_domain").on(t.workspaceId, t.domain).where(sql`${t.domain} is not null`)]);
-export const campaigns = pgTable("campaigns", { id: id(), workspaceId: ws(), name: text("name").notNull(), objective: text("objective"), status: text("status").notNull().default("draft"), ...stamps });
-export const prospects = pgTable("prospects", {
-  id: id(), workspaceId: ws(), companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }), campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
-  email: varchar("email", { length: 320 }), firstName: text("first_name"), lastName: text("last_name"), designation: text("designation"), linkedinUrl: text("linkedin_url"),
-  status: prospectStatusEnum("status").notNull().default("new"), tags: text("tags").array().notNull().default(sql`'{}'::text[]`), notes: text("notes"), specificQuestions: text("specific_questions"), prospectInstructions: text("prospect_instructions"), previousContext: text("previous_context"),
-  /** PII: lower(email) unique per workspace prevents duplicate outreach */
-  ...stamps,
-}, (t) => [uniqueIndex("pr_ws_email").on(t.workspaceId, sql`lower(${t.email})`), index("pr_ws_status").on(t.workspaceId, t.status)]);
-export const suppressionList = pgTable("suppression_list", { id: id(), workspaceId: ws(), email: varchar("email", { length: 320 }), domain: text("domain"), reason: text("reason").notNull(), createdAt: ts("created_at") }, (t) => [index("sup_ws_email").on(t.workspaceId, t.email)]);
+  id: id(), workspaceId: ws(),
+  name: text("name").notNull(), nameNormalized: text("name_normalized").notNull(),
+  website: text("website"), domain: text("domain"), linkedinUrl: text("linkedin_url"),
+  industry: text("industry"), subIndustry: text("sub_industry"), businessModel: text("business_model"), description: text("description"), headquarters: text("headquarters"),
+  geographies: arr("geographies"), sizeRange: text("size_range"), employeeCount: integer("employee_count"), stage: text("stage"), targetSegments: arr("target_segments"), tags: arr("tags"),
+  /** structured marketing intelligence – all unknown unless supplied (see src/lib/crm/types.ts) */
+  marketing: jsonb("marketing").notNull().default({}),
+  /** user-provided classifications only; no AI scoring exists in Phase 2 */
+  icpFit: text("icp_fit").notNull().default("unknown"), qualificationStatus: text("qualification_status").notNull().default("unreviewed"), priority: text("priority").notNull().default("none"),
+  researchStatus: text("research_status").notNull().default("not_researched"), lastResearchedAt: timestamp("last_researched_at", { withTimezone: true }),
+  owner: text("owner"), notes: text("notes"),
+  /** original unstructured text exactly as supplied (never edited) */
+  sourceNote: text("source_note"),
+  custom: jsonb("custom").notNull().default({}),
+  /** 0-100 profile completeness; NOT research quality or likelihood to respond */
+  completeness: integer("completeness").notNull().default(0),
+  archivedAt: timestamp("archived_at", { withTimezone: true }), mergedIntoId: uuid("merged_into_id"), ...stamps,
+}, (t) => [
+  index("co_ws_name").on(t.workspaceId, t.nameNormalized), index("co_ws_archived").on(t.workspaceId, t.archivedAt), index("co_ws_created").on(t.workspaceId, t.createdAt),
+  index("co_tags").using("gin", t.tags),
+]);
 
-/* ---------- research & evidence ---------- */
+export const campaigns = pgTable("campaigns", {
+  id: id(), workspaceId: ws(), name: text("name").notNull(), description: text("description"), businessObjective: text("business_objective"), discoveryObjective: text("discovery_objective"),
+  targetSegment: text("target_segment"), targetPersonas: text("target_personas"), priority: text("priority").notNull().default("none"),
+  startDate: text("start_date"), endDate: text("end_date"), status: text("status").notNull().default("draft"),
+  discoveryQuestions: arr("discovery_questions"), hypotheses: arr("hypotheses"), ...stamps,
+}, (t) => [uniqueIndex("ca_ws_name").on(t.workspaceId, sql`lower(${t.name})`)]);
+
+export const prospects = pgTable("prospects", {
+  id: id(), workspaceId: ws(), companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
+  firstName: text("first_name"), lastName: text("last_name"), displayName: text("display_name"),
+  email: varchar("email", { length: 320 }), emailNormalized: varchar("email_normalized", { length: 320 }),
+  /** role/shared inboxes (info@, sales@…) are not definitive identities */
+  emailIsShared: boolean("email_is_shared").notNull().default(false),
+  linkedinUrl: text("linkedin_url"), linkedinCanonical: text("linkedin_canonical"),
+  designation: text("designation"), department: text("department"), seniority: text("seniority"), location: text("location"),
+  preferredChannel: text("preferred_channel").notNull().default("unset"),
+  roleResponsibilities: text("role_responsibilities"), background: text("background"), professionalContext: text("professional_context"), achievements: text("achievements"), postsLinks: arr("posts_links"), notes: text("notes"),
+  outreachReason: text("outreach_reason"), personalisationNotes: text("personalisation_notes"), discoveryObjectives: text("discovery_objectives"), questions: arr("questions"),
+  preferredStyle: text("preferred_style"), previousInteractions: text("previous_interactions"),
+  priority: text("priority").notNull().default("none"),
+  engagementStatus: text("engagement_status").notNull().default("not_contacted"), statusChangedAt: timestamp("status_changed_at", { withTimezone: true }), statusSource: text("status_source").notNull().default("system"),
+  researchStatus: text("research_status").notNull().default("not_researched"), lastResearchedAt: timestamp("last_researched_at", { withTimezone: true }),
+  tags: arr("tags"), sourceNote: text("source_note"), custom: jsonb("custom").notNull().default({}), completeness: integer("completeness").notNull().default(0),
+  archivedAt: timestamp("archived_at", { withTimezone: true }), mergedIntoId: uuid("merged_into_id"), ...stamps,
+}, (t) => [
+  index("pr_ws_company").on(t.workspaceId, t.companyId), index("pr_ws_status").on(t.workspaceId, t.engagementStatus), index("pr_ws_email").on(t.workspaceId, t.emailNormalized),
+  index("pr_ws_archived").on(t.workspaceId, t.archivedAt), index("pr_ws_created").on(t.workspaceId, t.createdAt), index("pr_tags").using("gin", t.tags),
+]);
+
+export const campaignCompanies = pgTable("campaign_companies", { campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }), companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }), workspaceId: ws(), addedAt: ts("added_at") }, (t) => [primaryKey({ columns: [t.campaignId, t.companyId] }), index("cc_company").on(t.companyId)]);
+export const campaignProspects = pgTable("campaign_prospects", { campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), workspaceId: ws(), addedAt: ts("added_at") }, (t) => [primaryKey({ columns: [t.campaignId, t.prospectId] }), index("cp_prospect").on(t.prospectId)]);
+
+/**
+ * Definitive identities. The UNIQUE index here is what prevents concurrent duplicate creation:
+ * two transactions inserting the same domain/email/linkedin for a workspace cannot both succeed.
+ * Shared inboxes and free-mail domains never get aliases. Merges re-point aliases to the survivor.
+ */
+export const identityAliases = pgTable("identity_aliases", {
+  id: id(), workspaceId: ws(), entityType: text("entity_type").notNull(), kind: text("kind").notNull(), value: text("value").notNull(), entityId: uuid("entity_id").notNull(), createdAt: ts("created_at"),
+}, (t) => [uniqueIndex("ia_unique").on(t.workspaceId, t.entityType, t.kind, t.value), index("ia_entity").on(t.entityId)]);
+
+/** Provenance & evidence: many facts per field, supporting or contradicting. Never overwritten silently. */
+export const fieldFacts = pgTable("field_facts", {
+  id: id(), workspaceId: ws(), entityType: text("entity_type").notNull(), entityId: uuid("entity_id").notNull(), field: text("field").notNull(),
+  value: jsonb("value"), origin: text("origin").notNull(), stance: text("stance").notNull().default("supports"),
+  sourceUrl: text("source_url"), sourceNote: text("source_note"), evidenceExcerpt: text("evidence_excerpt"),
+  confidence: text("confidence").notNull().default("unknown"), verification: text("verification").notNull().default("unverified"),
+  isCurrent: boolean("is_current").notNull().default(true), ...stamps,
+}, (t) => [index("ff_entity").on(t.workspaceId, t.entityType, t.entityId, t.field)]);
+
+export const customFieldDefs = pgTable("custom_field_defs", {
+  id: id(), workspaceId: ws(), entityType: text("entity_type").notNull(), key: text("key").notNull(), label: text("label").notNull(), fieldType: text("field_type").notNull(), options: jsonb("options").notNull().default([]), position: integer("position").notNull().default(0), ...stamps,
+}, (t) => [uniqueIndex("cfd_unique").on(t.workspaceId, t.entityType, t.key)]);
+
+/** Suppression is append-only: lifting sets lifted_at and requires a note; nothing is ever deleted. */
+export const suppressionList = pgTable("suppression_list", {
+  id: id(), workspaceId: ws(), kind: text("kind").notNull(), value: text("value"), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "cascade" }), companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(), source: text("source").notNull().default("manual"), previousStatus: text("previous_status"), createdBy: text("created_by").notNull().default("local-user"), createdAt: ts("created_at"),
+  liftedAt: timestamp("lifted_at", { withTimezone: true }), liftedBy: text("lifted_by"), liftNote: text("lift_note"),
+}, (t) => [
+  index("sup_value").on(t.workspaceId, t.kind, t.value),
+  uniqueIndex("sup_active_value").on(t.workspaceId, t.kind, t.value).where(sql`${t.liftedAt} is null and ${t.value} is not null`),
+  uniqueIndex("sup_active_prospect").on(t.workspaceId, t.prospectId).where(sql`${t.liftedAt} is null and ${t.prospectId} is not null`),
+  uniqueIndex("sup_active_company").on(t.workspaceId, t.companyId).where(sql`${t.liftedAt} is null and ${t.companyId} is not null`),
+]);
+
+/** Reusable timeline. entity_id has no FK on purpose: history must outlive any record. Never store raw contact values in summary/meta. */
+export const activityEvents = pgTable("activity_events", {
+  id: id(), workspaceId: ws(), entityType: text("entity_type").notNull(), entityId: uuid("entity_id"), companyId: uuid("company_id"),
+  type: text("type").notNull(), summary: text("summary").notNull(), meta: jsonb("meta").notNull().default({}), origin: text("origin").notNull().default("manual"), actor: text("actor").notNull().default("local-user"), createdAt: ts("created_at"),
+}, (t) => [index("ae_entity").on(t.workspaceId, t.entityType, t.entityId, t.createdAt), index("ae_company").on(t.workspaceId, t.companyId, t.createdAt), index("ae_recent").on(t.workspaceId, t.createdAt)]);
+
+export const importBatches = pgTable("import_batches", {
+  id: id(), workspaceId: ws(), kind: text("kind").notNull(), filename: text("filename"), fileHash: text("file_hash").notNull(), mode: text("mode").notNull().default("review"), status: text("status").notNull().default("previewed"),
+  mapping: jsonb("mapping").notNull().default({}), counts: jsonb("counts").notNull().default({}), createdAt: ts("created_at"), committedAt: timestamp("committed_at", { withTimezone: true }),
+}, (t) => [index("ib_ws").on(t.workspaceId, t.createdAt)]);
+export const importRows = pgTable("import_rows", {
+  id: id(), batchId: uuid("batch_id").notNull().references(() => importBatches.id, { onDelete: "cascade" }), workspaceId: ws(), rowNumber: integer("row_number").notNull(),
+  status: text("status").notNull(), resolution: text("resolution"), data: jsonb("data").notNull(), issues: jsonb("issues").notNull().default([]), matchCompanyId: uuid("match_company_id"), matchProspectId: uuid("match_prospect_id"), resultNote: text("result_note"),
+}, (t) => [index("ir_batch").on(t.batchId, t.rowNumber)]);
+
+export const savedViews = pgTable("saved_views", { id: id(), workspaceId: ws(), entityType: text("entity_type").notNull(), name: text("name").notNull(), config: jsonb("config").notNull(), createdAt: ts("created_at") }, (t) => [uniqueIndex("sv_unique").on(t.workspaceId, t.entityType, sql`lower(${t.name})`)]);
+export const duplicateDismissals = pgTable("duplicate_dismissals", { workspaceId: ws(), entityType: text("entity_type").notNull(), aId: uuid("a_id").notNull(), bId: uuid("b_id").notNull(), createdAt: ts("created_at") }, (t) => [primaryKey({ columns: [t.workspaceId, t.entityType, t.aId, t.bId] })]);
+
+/* ---------- research & evidence (Phase 3) ---------- */
 export const researchRuns = pgTable("research_runs", { id: id(), workspaceId: ws(), companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "cascade" }), status: text("status").notNull().default("pending"), startedAt: ts("started_at"), finishedAt: timestamp("finished_at", { withTimezone: true }), staleAfter: timestamp("stale_after", { withTimezone: true }) });
 export const researchSources = pgTable("research_sources", { id: id(), workspaceId: ws(), runId: uuid("run_id").notNull().references(() => researchRuns.id, { onDelete: "cascade" }), url: text("url").notNull(), sourceType: text("source_type").notNull(), retrievedAt: ts("retrieved_at"), contentHash: text("content_hash") });
 export const evidenceItems = pgTable("evidence_items", {

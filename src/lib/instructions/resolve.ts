@@ -7,9 +7,11 @@ import {
   type InstructionBlock, type InstructionRef, type InstructionSnapshot, type ResolutionContext, type Scope,
 } from "./types";
 
-/** Higher = more specific. Used as the 2nd resolution key (after mandatory, before priority). */
+/** Higher = more specific. Used as the 2nd resolution key (after mandatory, before priority).
+ *  Hierarchy (ADR-0007): global 1 < channel/task 2 < campaign 3 < company 4 < prospect 5. */
 export function specificity(scope: Scope): number {
-  if (scope === "prospect") return 4;
+  if (scope === "prospect") return 5;
+  if (scope === "company") return 4;
   if (scope === "campaign") return 3;
   if (scope === "global") return 1;
   return 2; // channel / task scopes
@@ -19,7 +21,11 @@ export function blockApplies(b: InstructionBlock, ctx: ResolutionContext): boole
   if (!b.enabled) return false;
   switch (b.scope) {
     case "global": return true;
-    case "campaign": return !!ctx.campaignId && (!b.scopeTarget || b.scopeTarget === ctx.campaignId);
+    case "campaign": {
+      const ids = [...(ctx.campaignIds ?? []), ...(ctx.campaignId ? [ctx.campaignId] : [])];
+      return ids.length > 0 && (!b.scopeTarget || ids.includes(b.scopeTarget));
+    }
+    case "company": return !!ctx.companyId && (!b.scopeTarget || b.scopeTarget === ctx.companyId);
     case "prospect": return !!ctx.prospectId && (!b.scopeTarget || b.scopeTarget === ctx.prospectId);
     default: return ctx.scopes.includes(b.scope);
   }
@@ -28,6 +34,8 @@ export function blockApplies(b: InstructionBlock, ctx: ResolutionContext): boole
 export type BlockDecision = {
   block: InstructionBlock;
   status: "included" | "superseded" | "excluded_safety" | "not_applicable" | "disabled";
+  /** where the block comes from: "global" or e.g. "company: Acme" (extra blocks supplied by the caller) */
+  origin: string;
   rank: number | null;
   reason: string;
 };
@@ -38,6 +46,10 @@ export type Resolution = {
   decisions: BlockDecision[];
   conflicts: (Conflict & { outcome: string })[];
   hasBlockingConflicts: boolean;
+  /** "blocked" when mandatory/safety/field conflicts need a human decision before generation may rely on this set */
+  status: "ok" | "blocked";
+  /** actionable explanations for every blocking conflict */
+  blockingReasons: string[];
   compiledText: string;
   contentHash: string;
   /** structured fields that are non-empty and included */
@@ -67,7 +79,11 @@ export function snapshotHash(s: InstructionSnapshot): string {
  *     (both kept, flagged blocking); otherwise specificity then priority decide, ties stay unresolved.
  *  4. Remaining blocks are ordered: mandatory → specificity → priority → manual order.
  */
-export function resolveInstructions(snapshot: InstructionSnapshot, ctx: ResolutionContext): Resolution {
+export type ExtraBlock = { block: InstructionBlock; origin: string };
+
+export function resolveInstructions(base: InstructionSnapshot, ctx: ResolutionContext, extra: ExtraBlock[] = []): Resolution {
+  const snapshot: InstructionSnapshot = extra.length ? { fields: base.fields, blocks: [...base.blocks, ...extra.map((e) => e.block)] } : base;
+  const originOf = new Map(extra.map((e) => [e.block.id, e.origin]));
   const orderOf = new Map(snapshot.blocks.map((b, i) => [b.id, i]));
   const all = detectConflicts(snapshot);
   const unsafeIds = new Set(all.filter((c) => c.kind === "safety").flatMap((c) => c.blockIds));
@@ -80,7 +96,7 @@ export function resolveInstructions(snapshot: InstructionSnapshot, ctx: Resoluti
       status = "not_applicable";
       reason = b.scope === "campaign" || b.scope === "prospect" ? `Needs a ${b.scope} id${b.scopeTarget ? ` of "${b.scopeTarget}"` : ""} in context` : `Scope "${SCOPE_LABELS[b.scope]}" not active for this task`;
     } else if (unsafeIds.has(b.id)) { status = "excluded_safety"; reason = "Conflicts with a non-overridable system rule"; }
-    decisions.set(b.id, { block: b, status, rank: null, reason });
+    decisions.set(b.id, { block: b, status, origin: originOf.get(b.id) ?? "global", rank: null, reason });
   }
 
   const live = (id: string) => decisions.get(id)?.status === "included";
@@ -138,6 +154,8 @@ export function resolveInstructions(snapshot: InstructionSnapshot, ctx: Resoluti
   return {
     systemRules: SYSTEM_RULES, included, decisions: [...decisions.values()], conflicts: outConflicts,
     hasBlockingConflicts: outConflicts.some((c) => c.severity === "blocking"),
+    status: outConflicts.some((c) => c.severity === "blocking") ? "blocked" : "ok",
+    blockingReasons: outConflicts.filter((c) => c.severity === "blocking").map((c) => `${c.message} → ${c.kind === "safety" ? "Edit or delete that block; system rules cannot be overridden." : "Resolve by editing one of the conflicting instructions (or change its classification), then re-check."}`),
     compiledText, contentHash: fingerprint(compiledText), filledFields, emptyFieldCount: empty,
   };
 }

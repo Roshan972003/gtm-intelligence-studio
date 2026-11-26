@@ -45,11 +45,12 @@ const CHANNELS: Scope[] = ["email", "linkedin", "follow_up"];
 export function scopesCanOverlap(a: InstructionBlock, b: InstructionBlock): boolean {
   if (a.scope === "global" || b.scope === "global") return true;
   if (a.scope === b.scope) {
-    return a.scope === "campaign" || a.scope === "prospect" ? (a.scopeTarget ?? "") === (b.scopeTarget ?? "") : true;
+    return a.scope === "campaign" || a.scope === "company" || a.scope === "prospect" ? (a.scopeTarget ?? "") === (b.scopeTarget ?? "") : true;
   }
   if (CHANNELS.includes(a.scope) && CHANNELS.includes(b.scope)) return true;
   // campaign/prospect blocks can combine with any channel scope in a real task
-  if (["campaign", "prospect"].includes(a.scope) || ["campaign", "prospect"].includes(b.scope)) return true;
+  const ENTITY: Scope[] = ["campaign", "company", "prospect"];
+  if (ENTITY.includes(a.scope) || ENTITY.includes(b.scope)) return true;
   return false;
 }
 

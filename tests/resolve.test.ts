@@ -17,7 +17,7 @@ describe("scope applicability", () => {
     expect(blockApplies(b, { scopes: [], campaignId: "c1" })).toBe(true);
   });
   it("disabled blocks never apply", () => expect(blockApplies(blk({ enabled: false }), { scopes: [] })).toBe(false));
-  it("specificity ordering", () => expect([specificity("prospect"), specificity("campaign"), specificity("email"), specificity("global")]).toEqual([4, 3, 2, 1]));
+  it("specificity ordering", () => expect([specificity("prospect"), specificity("campaign"), specificity("email"), specificity("global")]).toEqual([5, 3, 2, 1]));
 });
 
 describe("ordering", () => {
