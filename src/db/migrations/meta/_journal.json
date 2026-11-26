@@ -8,6 +8,27 @@
       "when": 1795671829186,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795677223815,
+      "tag": "0001_drop_phase1_research_stubs",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795677224230,
+      "tag": "0002_research_engine",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795677545261,
+      "tag": "0003_source_links",
+      "breakpoints": true
     }
   ]
 }

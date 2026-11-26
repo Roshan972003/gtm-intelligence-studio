@@ -9,7 +9,7 @@ export type EventType =
   | "contact.suppressed" | "suppression.lifted" | "tags.changed" | "campaign.assigned" | "campaign.unassigned" | "campaign.created" | "campaign.updated"
   | "instructions.changed" | "import.committed" | "import.created" | "note.added" | "custom_fields.changed"
   // reserved for later phases so the timeline model does not need to change:
-  | "research.run" | "message.generated" | "message.approved" | "message.sent" | "conversation.logged" | "discovery.finding";
+  | "research.run" | "research.completed" | "research.failed" | "research.cancelled" | "source.added" | "source.excluded" | "source.included" | "finding.verified" | "finding.rejected" | "finding.restored" | "conflict.resolved" | "paste.applied" | "message.generated" | "message.approved" | "message.sent" | "conversation.logged" | "discovery.finding";
 
 export type EventInput = {
   entityType: "company" | "prospect" | "campaign" | "import" | "workspace";

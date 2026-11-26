@@ -18,11 +18,13 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  *  - if a VERIFIED current fact with a different value exists, the new fact is stored as a contradicting, non-current fact
  *    for human review and NEVER replaces the verified one (this is what future research agents must use)
  */
-export async function addFact(q: Q, c: Ctx, entityType: EntityType, entityId: string, f: FactInput): Promise<{ conflict: boolean; factId: string }> {
+export async function addFact(q: Q, c: Ctx, entityType: EntityType, entityId: string, f: FactInput, mode: "user" | "research" = "user"): Promise<{ conflict: boolean; factId: string }> {
   const current = await q.select().from(fieldFacts).where(and(eq(fieldFacts.workspaceId, c.ws), eq(fieldFacts.entityType, entityType), eq(fieldFacts.entityId, entityId), eq(fieldFacts.field, f.field), eq(fieldFacts.isCurrent, true)));
   const verified = current.find((x) => x.verification === "verified" && !same(x.value, f.value));
   const base = { workspaceId: c.ws, entityType, entityId, field: f.field, value: f.value ?? null, origin: f.origin, sourceUrl: f.sourceUrl ?? null, sourceNote: f.sourceNote ?? null, evidenceExcerpt: f.evidenceExcerpt ?? null, confidence: f.confidence ?? "unknown" };
-  if (verified) {
+  // research writes never supersede ANY existing current fact with a different value (user-provided, imported or verified): the newcomer is kept as contradicting evidence for review
+  const differing = mode === "research" ? current.find((x) => x.stance === "supports" && !same(x.value, f.value)) : undefined;
+  if (verified || differing) {
     const [r] = await q.insert(fieldFacts).values({ ...base, stance: "contradicts", isCurrent: false }).returning({ id: fieldFacts.id });
     return { conflict: true, factId: r.id };
   }

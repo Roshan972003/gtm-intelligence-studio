@@ -162,12 +162,46 @@ export const savedViews = pgTable("saved_views", { id: id(), workspaceId: ws(), 
 export const duplicateDismissals = pgTable("duplicate_dismissals", { workspaceId: ws(), entityType: text("entity_type").notNull(), aId: uuid("a_id").notNull(), bId: uuid("b_id").notNull(), createdAt: ts("created_at") }, (t) => [primaryKey({ columns: [t.workspaceId, t.entityType, t.aId, t.bId] })]);
 
 /* ---------- research & evidence (Phase 3) ---------- */
-export const researchRuns = pgTable("research_runs", { id: id(), workspaceId: ws(), companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "cascade" }), status: text("status").notNull().default("pending"), startedAt: ts("started_at"), finishedAt: timestamp("finished_at", { withTimezone: true }), staleAfter: timestamp("stale_after", { withTimezone: true }) });
-export const researchSources = pgTable("research_sources", { id: id(), workspaceId: ws(), runId: uuid("run_id").notNull().references(() => researchRuns.id, { onDelete: "cascade" }), url: text("url").notNull(), sourceType: text("source_type").notNull(), retrievedAt: ts("retrieved_at"), contentHash: text("content_hash") });
-export const evidenceItems = pgTable("evidence_items", {
-  id: id(), workspaceId: ws(), sourceId: uuid("source_id").notNull().references(() => researchSources.id, { onDelete: "cascade" }), companyId: uuid("company_id").references(() => companies.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "cascade" }),
-  category: text("category").notNull(), claim: text("claim").notNull(), excerpt: text("excerpt").notNull(), kind: evidenceKindEnum("kind").notNull(), confidence: confidenceEnum("confidence").notNull(), relevance: integer("relevance"), retrievedAt: ts("retrieved_at"),
-}, (t) => [index("ev_company").on(t.workspaceId, t.companyId)]);
+/** A research run (Phase 3). `scope_key` + the partial unique index prevent two ACTIVE runs for the same company/prospect (tested). */
+export const researchJobs = pgTable("research_jobs", {
+  id: id(), workspaceId: ws(), companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "set null" }),
+  mode: text("mode").notNull(), status: text("status").notNull().default("queued"), stage: text("stage").notNull().default("queued"), scopeKey: text("scope_key").notNull(),
+  budget: jsonb("budget").notNull().default({}), config: jsonb("config").notNull().default({}), plan: jsonb("plan"), counters: jsonb("counters").notNull().default({}), errors: jsonb("errors").notNull().default([]),
+  instructionRef: jsonb("instruction_ref"), inputHash: text("input_hash").notNull(), cacheOfJobId: uuid("cache_of_job_id"), provider: text("provider"), model: text("model"), simulated: boolean("simulated").notNull().default(false),
+  promptVersions: jsonb("prompt_versions").notNull().default({}), result: jsonb("result"), cancelRequested: boolean("cancel_requested").notNull().default(false), heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }), attempt: integer("attempt").notNull().default(0), parentJobId: uuid("parent_job_id"),
+  startedAt: timestamp("started_at", { withTimezone: true }), finishedAt: timestamp("finished_at", { withTimezone: true }), ...stamps,
+}, (t) => [
+  index("rj_ws_created").on(t.workspaceId, t.createdAt), index("rj_company").on(t.workspaceId, t.companyId, t.createdAt), index("rj_hash").on(t.workspaceId, t.inputHash),
+  uniqueIndex("rj_one_active_per_scope").on(t.workspaceId, t.scopeKey).where(sql`${t.status} in ('queued','planning','fetching','extracting','verifying','analysing')`),
+]);
+/** Retrieved page content, reusable across jobs and prospects. A changed page is a NEW row (history kept); `is_current` marks the latest. */
+export const researchSources = pgTable("research_sources", {
+  id: id(), workspaceId: ws(), companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }), url: text("url").notNull(), canonicalUrl: text("canonical_url").notNull(), domain: text("domain").notNull(),
+  title: text("title"), category: text("category").notNull().default("other"), status: text("status").notNull().default("ok"), httpStatus: integer("http_status"), contentType: text("content_type"), contentHash: text("content_hash").notNull(),
+  links: jsonb("links").notNull().default([]), text: text("text").notNull(), textChars: integer("text_chars").notNull().default(0), truncated: boolean("truncated").notNull().default(false), publishedAt: text("published_at"), origin: text("origin").notNull().default("fetched"),
+  firstParty: boolean("first_party").notNull().default(false), userSupplied: boolean("user_supplied").notNull().default(false), injectionSuspected: boolean("injection_suspected").notNull().default(false),
+  fetchedAt: ts("fetched_at"), isCurrent: boolean("is_current").notNull().default(true), excluded: boolean("excluded").notNull().default(false), excludedAt: timestamp("excluded_at", { withTimezone: true }), excludedBy: text("excluded_by"), excludeReason: text("exclude_reason"), supersedesId: uuid("supersedes_id"), ...stamps,
+}, (t) => [uniqueIndex("rs_version").on(t.workspaceId, t.companyId, t.canonicalUrl, t.contentHash), index("rs_company").on(t.workspaceId, t.companyId, t.canonicalUrl)]);
+/** Per-job source attempts (including failures) – drives resume and the "fetch errors" view. */
+export const jobSources = pgTable("job_sources", {
+  id: id(), workspaceId: ws(), jobId: uuid("job_id").notNull().references(() => researchJobs.id, { onDelete: "cascade" }), sourceId: uuid("source_id").references(() => researchSources.id, { onDelete: "set null" }),
+  url: text("url").notNull(), canonicalUrl: text("canonical_url").notNull(), category: text("category").notNull().default("other"), status: text("status").notNull(), error: text("error"), httpStatus: integer("http_status"), attemptedAt: ts("attempted_at"),
+}, (t) => [index("js_job").on(t.jobId), uniqueIndex("js_job_url").on(t.jobId, t.canonicalUrl)]);
+/** Every extracted claim, including rejected ones (kept for debugging, never shown as intelligence). */
+export const researchFindings = pgTable("research_findings", {
+  id: id(), workspaceId: ws(), jobId: uuid("job_id").references(() => researchJobs.id, { onDelete: "set null" }), companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "set null" }),
+  sourceId: uuid("source_id").references(() => researchSources.id, { onDelete: "set null" }), scope: text("scope").notNull(), area: text("area").notNull(), category: text("category").notNull(), findingType: text("finding_type").notNull().default("claim"),
+  claim: text("claim").notNull(), excerpt: text("excerpt").notNull(), evidenceClass: text("evidence_class").notNull(), confidence: text("confidence").notNull(), relevance: integer("relevance").notNull().default(0),
+  status: text("status").notNull(), reasons: jsonb("reasons").notNull().default([]), verification: text("verification").notNull().default("unverified"), verifiedBy: text("verified_by"), verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  publicationDate: text("publication_date"), retrievedAt: ts("retrieved_at"), promptVersion: text("prompt_version"), provider: text("provider"), model: text("model"), simulated: boolean("simulated").notNull().default(false),
+  field: text("field"), conflictGroup: text("conflict_group"), preferred: boolean("preferred").notNull().default(false), ...stamps,
+}, (t) => [index("rf_company").on(t.workspaceId, t.companyId, t.status), index("rf_job").on(t.jobId), index("rf_source").on(t.sourceId)]);
+/** Hypotheses, personalisation opportunities, discovery questions and topics-to-avoid. AI interpretations – never evidence. */
+export const intelligenceItems = pgTable("intelligence_items", {
+  id: id(), workspaceId: ws(), jobId: uuid("job_id").references(() => researchJobs.id, { onDelete: "set null" }), companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").references(() => prospects.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(), payload: jsonb("payload").notNull(), evidenceFindingIds: jsonb("evidence_finding_ids").notNull().default([]), confidence: text("confidence"), score: integer("score"), status: text("status").notNull().default("active"), simulated: boolean("simulated").notNull().default(false),
+  promptVersion: text("prompt_version"), provider: text("provider"), model: text("model"), ...stamps,
+}, (t) => [index("ii_company").on(t.workspaceId, t.companyId, t.kind, t.status), index("ii_prospect").on(t.workspaceId, t.prospectId, t.kind)]);
 
 /* ---------- messages ---------- */
 export const generatedMessages = pgTable("generated_messages", {

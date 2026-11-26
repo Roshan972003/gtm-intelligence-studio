@@ -70,7 +70,10 @@ export function planResearch(i: PlanInput): Plan {
   if (home) steps.push({ kind: "discover", category: "about", reason: `follow first-party navigation to: ${wanted.join(", ")}` });
 
   const needFetch = steps.some((s) => s.kind === "fetch" || s.kind === "discover");
-  const nothingNew = i.mode !== "refresh" && stale.length === 0 && i.mode !== "custom";
+  // page types we have no fresh first-party copy of (a deeper run than the previous one has something new to collect even if areas look fresh)
+  const missingCategories = wanted.filter((cat) => !usable.some((u) => u.category === cat && fresh(u)));
+  if (missingCategories.length && i.mode !== "refresh") unknown.push(`page types not collected yet: ${missingCategories.join(", ")}`);
+  const nothingNew = i.mode !== "refresh" && stale.length === 0 && missingCategories.length === 0 && i.mode !== "custom";
   const justified = (!nothingNew || i.userUrls.length > 0) && (needFetch || i.pastedSources > 0 || toResearch.length > 0) && !!(home || i.userUrls.length || i.pastedSources);
   if (nothingNew && !i.userUrls.length) reasons.push("Existing research is still fresh for every requested area – reusing it. Use Refresh to re-collect.");
   const general = !i.instructions.discoveryObjectives && i.instructions.campaignObjectives === 0;

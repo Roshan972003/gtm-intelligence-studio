@@ -97,7 +97,8 @@ describe("planning (deterministic)", () => {
   });
   it("reuses fresh stored sources and skips research entirely when everything is fresh", () => {
     const fetchedAt = new Date("2026-05-20");
-    const p = planResearch(base({ existingSources: [{ id: "s1", canonicalUrl: "https://acme.com", category: "homepage", fetchedAt, status: "ok", excluded: false }], existingFreshness: { company: { count: 4, newestAt: fetchedAt } } }));
+    const p = planResearch(base({ existingSources: [{ id: "s1", canonicalUrl: "https://acme.com", category: "homepage", fetchedAt, status: "ok", excluded: false }, { id: "s2", canonicalUrl: "https://acme.com/about", category: "about", fetchedAt, status: "ok", excluded: false }, { id: "s3", canonicalUrl: "https://acme.com/product", category: "product", fetchedAt, status: "ok", excluded: false }], existingFreshness: { company: { count: 4, newestAt: fetchedAt } } }));
+    expect(planResearch(base({ existingSources: [{ id: "s1", canonicalUrl: "https://acme.com", category: "homepage", fetchedAt, status: "ok", excluded: false }], existingFreshness: { company: { count: 4, newestAt: fetchedAt } } })).justified).toBe(true); // about/product not collected yet
     expect(p.steps[0]).toMatchObject({ kind: "reuse", sourceId: "s1" }); expect(p.justified).toBe(false); expect(p.estimate.aiCalls).toBe(0); expect(p.reasons.join(" ")).toMatch(/still fresh/);
   });
   it("refresh forces re-collection and marks stale copies; stale areas are reported", () => {

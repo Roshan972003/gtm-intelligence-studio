@@ -1,0 +1,1 @@
+ALTER TABLE "research_sources" ADD COLUMN "links" jsonb DEFAULT '[]'::jsonb NOT NULL;
