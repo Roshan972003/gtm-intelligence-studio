@@ -17,3 +17,5 @@ Never commit real values. Only `.env.example` is tracked.
 | `RESEARCH_EXECUTION` | – | `worker` = do not run jobs in-process; use `/api/research/worker` |
 | `RESEARCH_WORKER_TOKEN` | – | Bearer token for the worker endpoint (disabled if unset) |
 | `GTM_RESEARCH_FIXTURES` | – | Directory of fixture sites for offline tests/demos (ignored in production) |
+
+Phase 4 adds no environment variables: outreach limits, sender profiles and the quality threshold live in Settings → Outreach (`workspace_settings.extra.outreach`). AI keys stay server-side and are never exposed to the browser.

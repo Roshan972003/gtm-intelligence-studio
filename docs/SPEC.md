@@ -42,3 +42,6 @@ Next.js 16 App Router · TypeScript strict · Tailwind 4 · shadcn-style primiti
 
 ## Out of scope until their phase
 Sending, scraping/research, AI generation, conversations, analytics, AI chat – see ROADMAP.
+
+## Outreach Studio (Phase 4 – implemented)
+See `docs/OUTREACH.md` and ADR-0011. Drafts are generated only from the published Master Instructions and an eligible-evidence allow-list, evaluated by deterministic checks plus an independent AI critic, versioned immutably, and approved by a person against an exact content hash. Nothing is sent; copy, export and manual-sent records are user statements.

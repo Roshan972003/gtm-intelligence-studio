@@ -97,6 +97,7 @@ describe("soft quality warnings and personalisation test", () => {
   it("splitSections / withSignature keep structure and replace any model-written signature with the configured one", () => {
     const s = splitSections("Hi Priya,\n\nPara one.\n\nThanks,\nFake Name\nFake Org"); expect(s).toMatchObject({ greeting: "Hi Priya,", closing: "Thanks,", signature: ["Fake Name", "Fake Org"] });
     expect(withSignature("Hi Priya,\n\nPara.\n\nThanks,\nFake Name", "Sam Rivera\nSignal Lab")).toBe("Hi Priya,\n\nPara.\n\nThanks,\n\nSam Rivera\nSignal Lab"); expect(withSignature("Hi,\n\nPara.", "S")).toContain("Thanks,\n\nS");
+    expect(withSignature("Hi,\n\nPara.\n\nSam Rivera\nSignal Lab", "Sam Rivera\nSignal Lab").match(/Sam Rivera/g)).toHaveLength(1);   // idempotent
   });
 });
 

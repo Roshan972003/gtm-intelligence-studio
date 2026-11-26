@@ -9,3 +9,4 @@
 - [0008 – Identity, provenance, suppression, merging](0008-identity-provenance-suppression.md)
 - [0009 – Evidence-driven research engine](0009-research-engine.md)
 - [0010 – Hardened website fetcher](0010-safe-fetcher.md)
+- [0011 – Outreach Studio: evidence-gated generation, immutable versions, bound approvals](0011-outreach-studio.md)

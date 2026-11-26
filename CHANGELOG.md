@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 – Phase 4: Outreach Studio (2026-11-26)
+### Added
+- Evidence eligibility with a per-request allow-list (verified / user-supplied / source-backed tiers), personalisation context builder, generation readiness (ready / limited / needs info / blocked), deterministic strategy and discovery-question ranking.
+- Generation pipeline (at most 4 AI calls: combined generate, independent critique, bounded refinement + re-evaluation), three materially different email variations, LinkedIn notes/messages, conditional follow-ups, on-demand variations, persistent cache with instruction/evidence/strategy-aware salts.
+- Deterministic quality gate (hard failures override the internal 0–100 heuristic), claim-level evidence mapping, company-name substitution test, independent AI critic.
+- Immutable draft versions, human approval bound to content hash + recipient + channel, automatic invalidation/stale detection, manual copy/sent logging, formula-safe CSV export, library.
+- Outreach Studio (3-panel), inline writing assistant, per-prospect copilot (propose, then explicit apply), comparison, sender profiles, bulk generation jobs (preview, confirm, persisted progress, cancel, retry), Prospect/Company 360 integration, overview stats.
+### Changed
+- Replaced the Phase 1 message stubs. `resolveEffective` accepts temporary blocks and an explicit draft-testing mode. Smart Paste apply reports individual vs company counts.
+### Fixed
+- Signature appending is idempotent. Smart Paste “individual evidence 0” was company-scope items (no person named in the text); the UI now says so, and prospect-scope evidence appears immediately (regression test).
+
 ## 0.3.0 – Phase 3: research & personalisation intelligence (2026-11-26)
 ### Added
 - Gemini provider (structured JSON, header-auth, bounded retries, error classification, token usage, optional pricing, model discovery/health test) beside the mock provider; persistent AI cache + request log; prompt-version-aware cache keys.

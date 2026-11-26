@@ -5,7 +5,7 @@
 | 1 | App foundation, design system, shell, Overview, Master Instructions Studio, DB schema/migration, AI provider + mock, tests | **Done** (verification checkpoint) |
 | 2 | Companies & prospects: Quick Add, Smart Paste, CRUD, CSV import, duplicates + merge, campaigns, suppression, provenance, custom fields, instruction hierarchy, Postgres (PGlite/Neon) persistence, workspace scoping | **Done** (verification checkpoint) |
 | 3 | Research & evidence engine: Gemini provider, hardened fetcher, planner, extraction + verification, jobs, hypotheses & personalisation intelligence, Research Studio, Smart Paste AI | **Done** (verification checkpoint; live Gemini validation not executed) |
-| 4 | Outreach generation consuming Phase 3 intelligence (angles/questions → drafts), instruction-versioned message records, quality critic hooks | **Next** |
+| 4 | ✅ Outreach Studio: evidence-gated email/LinkedIn drafts, critic, approvals, bulk drafts, manual logging (CHANGELOG 0.4.0) |
 | 5 | Quality critic (deterministic checks first), approvals, experiments | Planned |
 | 6 | Email integration (Resend/Gmail, approval-gated), conversation capture, reply classification | Planned |
 | 7 | Customer discovery intelligence (evidence-linked findings, hypotheses) | Planned |
@@ -29,3 +29,6 @@
 - Search-provider discovery wiring (interface + Brave adapter exist); JS-rendered pages; sitemap-based discovery; PDF sources.
 - Production worker on a real serverless host; per-source rate limiting across multiple server instances (limiters are per process).
 - Entity-level (not only lexical) claim alignment; multilingual sources.
+
+## Deferred from Phase 4
+- Live Gemini quality validation (no key available); production worker for generation jobs; sending / Gmail / LinkedIn automation; reply capture (Phase 6); experiments and A/B (Phase 5); HTML email rendering (interface only).

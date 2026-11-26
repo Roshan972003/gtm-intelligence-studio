@@ -3,7 +3,7 @@ Customer-discovery platform (not a cold-email blaster). Spec `docs/SPEC.md` · R
 **Next.js 16 has breaking changes – read `node_modules/next/dist/docs/` before using unfamiliar APIs.**
 
 ## Status
-Phases 1–3 complete. Live: Overview, Prospects, Companies, Campaigns, Import, Duplicates, Research Studio (+ sources), Master Instructions, Settings. Next: **Phase 4** (outreach generation from Phase 3 intelligence). Conversations, Discovery, Analytics, Chat, Experiments, Outreach are placeholders.
+Phases 1–4 complete. Live: Overview, Prospects, Companies, Campaigns, Import, Duplicates, Research Studio (+ sources), Master Instructions, Settings. Outreach Studio is live (Phase 4). Next: Phase 5 (experiments) / Phase 6 (reply capture). Conversations, Discovery, Analytics, Chat, Experiments are placeholders.
 
 ## Architecture (see ADRs)
 - `src/lib/**` pure logic (instructions, `crm/` normalisation/CSV/smart-paste/readiness) · `src/server/services/**` all business rules, each takes `Ctx {db, ws, actor}` and filters by `ws` · `src/server/repos/**` · `src/app/actions/crm.ts` thin Zod-guarded server actions (`wrap` → `{ok|error}`) · `src/components/crm/**` UI.
@@ -16,6 +16,11 @@ Phases 1–3 complete. Live: Overview, Prospects, Companies, Campaigns, Import, 
 - Anything from the mock provider is `simulated` and must stay out of real facts/stats/readiness. Never blend.
 - Cache keys include provider, model, prompt version, evidence hashes, instruction hash. Bump `PROMPT_VERSIONS` when prompts change.
 - Tests use fixture sites (`tests/fixtures/sites`, `GTM_RESEARCH_FIXTURES`) + mock/scripted providers – no network, no keys.
+
+## Outreach (ADR-0011, docs/OUTREACH.md)
+- Generate ONLY via `generatePackage` / generation jobs. The model sees only the evidence allow-list from `buildContext`, never the recipient's email. AI output is untrusted: `analyseDraft` / `evaluateText` decide, and hard failures cannot be overridden.
+- Drafts are immutable versions (`insertVersion` / `addVersion`); approvals are bound to content hash + recipient + channel and re-validated (`revalidateApproval`). Never update version content in place.
+- Simulated (mock) drafts stay out of real stats. No send code; copy is not sending; `manually_sent` is the user's own statement.
 
 ## Rules
 - Never fabricate facts; label verified / user-provided / hypothesis / unknown. Nothing is "verified" by being entered/imported.

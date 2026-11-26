@@ -57,7 +57,9 @@ export function splitSections(body: string): Sections {
 
 /** Keeps everything up to and including the closing line, then appends the configured signature (anything the model wrote after it is discarded). */
 export function withSignature(body: string, signature: string): string {
-  const lines = body.replace(/\r/g, "").trimEnd().split("\n"); let at = -1;
+  let text = body.replace(/\r/g, "").trimEnd(); const sig = signature.trim();
+  while (sig && text.endsWith(sig)) text = text.slice(0, text.length - sig.length).trimEnd();   // never duplicate an existing signature
+  const lines = text.split("\n"); let at = -1;
   for (let k = lines.length - 1; k >= 0; k--) if (CLOSING.test(lines[k].trim())) { at = k; break; }
   const head = at >= 0 ? lines.slice(0, at + 1) : [...lines, "", "Thanks,"];
   return [...head, "", signature].join("\n").replace(/\n{3,}/g, "\n\n").trim();
