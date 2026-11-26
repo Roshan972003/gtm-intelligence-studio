@@ -1,13 +1,12 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Archive, Check, GitCompare, Loader2, Pencil, Plus, Send, Sparkles, ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
-import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Textarea } from "@/components/ui/primitives";
+import { Loader2, Pencil, Send, Sparkles, ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
+import { Badge, Button, Dialog, DialogContent, Field, Input, Textarea } from "@/components/ui/primitives";
 import { ErrorNote, useAction } from "@/components/crm/use-action";
 import { addVariationAction, aiEditAction, approveAction, archiveAction, copyAction, manualSentAction, rejectAction, saveEditAction, setPreferredAction, unarchiveAction } from "@/app/actions/outreach";
-import { EDIT_ACTIONS, EDIT_LABELS, type EditAction } from "@/lib/outreach/schemas";
+import { EDIT_LABELS, type EditAction } from "@/lib/outreach/schemas";
 import { cn } from "@/lib/utils";
-import { CopyButton, DraftStatusBadge, KIND_LABEL, OUTREACH_STATE_LABEL, SimBadge, SeverityIcon } from "./bits";
+import { CopyButton, KIND_LABEL, OUTREACH_STATE_LABEL, SimBadge } from "./bits";
 import type { DraftView, Limits } from "./types";
 
 const QUICK: EditAction[] = ["shorter", "conversational", "less_salesy", "improve_subject", "simplify_question", "strengthen_cta"];
@@ -68,101 +67,98 @@ function SentDialog({ d, open, onClose }: { d: DraftView; open: boolean; onClose
   );
 }
 
+const TABS = [["email", "Email"], ["linkedin", "LinkedIn"], ["followup", "Follow-ups"]] as const;
+const tabOf = (d: DraftView) => (d.conditional ? "followup" : d.channel === "linkedin" ? "linkedin" : "email");
+const verdict = (d: DraftView) => {
+  const ev = d.current.evaluation; const ap = d.approval;
+  if (ap.state === "approved") return { text: "Approved – copy it and send it yourself", tone: "text-success" };
+  if (ap.state === "stale") return { text: `Approval expired: ${ap.reasons[0] ?? "recheck needed"}`, tone: "text-danger" };
+  if (d.status === "rejected") return { text: "Rejected", tone: "text-muted" };
+  if (ev?.blocking) return { text: `Can't be approved: ${ev.hardFailures[0]?.message ?? "fails a safety check"}`, tone: "text-danger" };
+  if (d.status === "ready_for_approval") return { text: "Ready for your approval", tone: "text-success" };
+  return { text: "Please review before approving", tone: "text-warning" };
+};
+
 export function MessagePanel({ drafts, highlight, selected, onSelect, limits, prospect, company, senderLabel, inspected, onInspect, onCompare, comparing }: {
   drafts: DraftView[]; highlight?: string | null; selected: DraftView | null; onSelect: (id: string) => void; limits: Limits; prospect: { id: string; name: string }; company: string | null; senderLabel: string; inspected: number | null; onInspect: (i: number | null) => void; onCompare: () => void; comparing: boolean;
 }) {
-  const router = useRouter(); const act = useAction(); const [channel, setChannel] = useState<"email" | "linkedin">(selected?.channel === "linkedin" ? "linkedin" : "email");
-  const live = drafts.filter((d) => d.status !== "archived");
-  // generations ("sets") in creation order, so regenerated variations are distinguishable; newest set first, then slot
-  const sets = [...new Set([...live].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((d) => d.packageId ?? d.id))]; const setNo = (d: DraftView) => sets.indexOf(d.packageId ?? d.id) + 1;
-  const list = live.filter((d) => d.channel === channel).sort((a, b) => setNo(b) - setNo(a) || a.slot - b.slot); const archivedCount = drafts.length - live.length;
+  const act = useAction(); const live = drafts.filter((d) => d.status !== "archived");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>(selected ? tabOf(selected) : "email"); const [alts, setAlts] = useState(false);
   const [dlg, setDlg] = useState<"approve" | "sent" | null>(null); const [msg, setMsg] = useState<string | null>(null);
+  const sets = [...new Set([...live].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((d) => d.packageId ?? d.id))]; const setNo = (d: DraftView) => sets.indexOf(d.packageId ?? d.id) + 1;
+  const list = live.filter((d) => tabOf(d) === tab).sort((a, b) => Number(b.isRecommended || b.preferred) - Number(a.isRecommended || a.preferred) || setNo(b) - setNo(a) || a.slot - b.slot);
+  const shown = selected && tabOf(selected) === tab ? selected : null; const others = list.filter((d) => d.id !== shown?.id);
+  const counts = Object.fromEntries(TABS.map(([k]) => [k, live.filter((d) => tabOf(d) === k).length]));
   return (
-    <div className="space-y-3" data-testid="message-panel">
+    <div className="space-y-4" data-testid="message-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Channel" className="inline-flex rounded-md border border-border p-0.5 text-xs">
-          {(["email", "linkedin"] as const).map((ch) => <button key={ch} role="tab" aria-selected={channel === ch} onClick={() => setChannel(ch)} className={cn("cursor-pointer rounded px-3 py-1", channel === ch ? "bg-primary-soft font-medium text-primary" : "text-muted hover:text-foreground")}>{ch === "email" ? "Email" : "LinkedIn"} ({live.filter((d) => d.channel === ch).length})</button>)}
+        <div role="tablist" aria-label="Channel" className="inline-flex gap-1 border-b border-border text-[13px]">
+          {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); const first = live.filter((d) => tabOf(d) === k).sort((a, b) => Number(b.isRecommended || b.preferred) - Number(a.isRecommended || a.preferred))[0]; if (first) onSelect(first.id); }} className={cn("-mb-px cursor-pointer border-b-2 px-3 py-1.5", tab === k ? "border-primary font-medium" : "border-transparent text-muted hover:text-foreground")}>{l}{counts[k] ? <span className="ml-1 text-xs text-muted">{counts[k]}</span> : null}</button>)}
         </div>
-        <Button size="sm" onClick={onCompare} disabled={list.length < 2} aria-pressed={comparing}><GitCompare className="h-3.5 w-3.5" />{comparing ? "Back to editor" : "Compare variations"}</Button>
-        {channel === "email" && <Button size="sm" disabled={act.pending} onClick={() => void act.run(() => addVariationAction(prospect.id, { kind: "email" }), { onOk: (r) => setMsg(r.ok ? `Added a new variation (${r.aiCalls} AI call(s)).` : `Not added: ${r.reason}`) })}>{act.pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}Add variation</Button>}
       </div>
-      <ErrorNote error={act.error} />{msg && <p role="status" className="rounded-md bg-primary-soft px-2.5 py-1.5 text-xs">{msg}</p>}
-      {!list.length && <p className="rounded-md border border-dashed border-border-strong p-6 text-center text-[13px] text-muted">No {channel} drafts yet. Choose what to generate in the left panel.{archivedCount ? ` (${archivedCount} archived)` : ""}</p>}
-      <div className="flex flex-wrap gap-1.5" role="listbox" aria-label="Variations">
-        {list.map((d) => (
-          <button key={d.id} role="option" aria-selected={(highlight ?? selected?.id) === d.id} onClick={() => onSelect(d.id)} className={cn("cursor-pointer rounded-md border px-2.5 py-1.5 text-left text-xs", (highlight ?? selected?.id) === d.id ? "border-primary bg-primary-soft" : "border-border-strong hover:bg-subtle")}>
-            <div className="flex items-center gap-1.5 font-medium">{d.isRecommended && <span title="Recommended (a recommendation, not an automatic choice)">★</span>}{d.preferred && !d.isRecommended && <span title="Your preferred variation">✓</span>}{d.kind === "email" ? `Email ${d.slot}` : KIND_LABEL[d.kind]}{sets.length > 1 && <span className="font-normal text-muted"> · set {setNo(d)}</span>}{d.conditional && <Badge tone="warning">conditional</Badge>}</div>
-            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted"><span className="tabular-nums">{d.current.score ?? "–"}</span><span>·</span><DraftStatusBadge status={d.status} /></div>
-          </button>
-        ))}
-      </div>
-      {selected && selected.channel === channel && !comparing && <Editor key={selected.id + selected.current.id} d={selected} limits={limits} inspected={inspected} onInspect={onInspect} onDialog={setDlg} onMsg={setMsg} />}
-      {selected && <ApproveDialog d={selected} open={dlg === "approve"} onClose={() => setDlg(null)} prospectName={prospect.name} companyName={company} sender={senderLabel} />}
-      {selected && dlg === "sent" && <SentDialog d={selected} open onClose={() => setDlg(null)} />}
-      <span className="sr-only" aria-live="polite">{router ? "" : ""}</span>
+      <ErrorNote error={act.error} />{msg && <p role="status" className="rounded-md bg-subtle px-3 py-2 text-[13px]">{msg}</p>}
+      {!list.length && <p className="rounded-lg border border-dashed border-border-strong p-8 text-center text-[13px] text-muted">{tab === "followup" ? "No follow-ups yet. Choose “Follow-up” under Options to draft one (it is conditional on a first message actually being sent)." : `No ${tab === "email" ? "email" : "LinkedIn"} draft yet. Use Options to generate one.`}</p>}
+      {list.length > 0 && !shown && <button className="text-[13px] underline" onClick={() => onSelect(list[0].id)}>Open the {tab} draft</button>}
+      {shown && !comparing && <Editor key={shown.id + shown.current.id} d={shown} limits={limits} inspected={inspected} onInspect={onInspect} onDialog={setDlg} onMsg={setMsg} onCompare={onCompare} canCompare={list.length > 1} addVariation={tab === "email" ? () => void act.run(() => addVariationAction(prospect.id, { kind: "email" }), { onOk: (r) => setMsg(r.ok ? `Added another version (${r.aiCalls} AI call(s)).` : `Not added: ${r.reason}`) }) : null} />}
+      {list.length > 1 && (
+        <div className="space-y-2"><button className="cursor-pointer text-[13px] text-muted hover:text-foreground" aria-expanded={alts} onClick={() => setAlts((a) => !a)}>{alts ? "Hide" : "Show"} {others.length} other version{others.length === 1 ? "" : "s"}</button>
+          {alts && <div className="flex flex-wrap gap-1.5" role="listbox" aria-label="Variations">{list.map((d) => (
+            <button key={d.id} role="option" aria-selected={(highlight ?? selected?.id) === d.id} onClick={() => onSelect(d.id)} className={cn("cursor-pointer rounded-lg border px-3 py-2 text-left text-xs", (highlight ?? selected?.id) === d.id ? "border-primary bg-primary-soft" : "border-border hover:bg-subtle")}>
+              <div className="font-medium">{d.isRecommended && "★ "}{d.kind === "email" ? `Email ${d.slot}` : KIND_LABEL[d.kind]}{sets.length > 1 && <span className="font-normal text-muted"> · set {setNo(d)}</span>}</div><div className="mt-0.5 line-clamp-1 max-w-[16rem] text-muted">{d.current.subject ?? d.current.body.slice(0, 40)}</div></button>))}</div>}</div>
+      )}
+      {shown && <ApproveDialog d={shown} open={dlg === "approve"} onClose={() => setDlg(null)} prospectName={prospect.name} companyName={company} sender={senderLabel} />}
+      {shown && dlg === "sent" && <SentDialog d={shown} open onClose={() => setDlg(null)} />}
+      {comparing && <button className="text-[13px] underline" onClick={onCompare}>Back to the message</button>}
     </div>
   );
 }
 
-function Editor({ d, limits, inspected, onInspect, onDialog, onMsg }: { d: DraftView; limits: Limits; inspected: number | null; onInspect: (i: number | null) => void; onDialog: (x: "approve" | "sent") => void; onMsg: (m: string | null) => void }) {
+function Editor({ d, limits, inspected, onInspect, onDialog, onMsg, onCompare, canCompare, addVariation }: { d: DraftView; limits: Limits; inspected: number | null; onInspect: (i: number | null) => void; onDialog: (x: "approve" | "sent") => void; onMsg: (m: string | null) => void; onCompare: () => void; canCompare: boolean; addVariation: (() => void) | null }) {
   const v = d.current; const act = useAction(); const [mode, setMode] = useState<"preview" | "edit">("preview"); const [subject, setSubject] = useState(v.subject ?? ""); const [body, setBody] = useState(v.body);
-  const [assist, setAssist] = useState<EditAction>("shorter"); const [custom, setCustom] = useState(""); const [rejectReason, setRejectReason] = useState(""); const [rejecting, setRejecting] = useState(false); const ta = useRef<HTMLTextAreaElement>(null);
+  const [ask, setAsk] = useState(""); const [rejecting, setRejecting] = useState(false); const [reason, setReason] = useState(""); const ta = useRef<HTMLTextAreaElement>(null);
   const dirty = subject !== (v.subject ?? "") || body !== v.body; const ev = v.evaluation; const isLi = d.channel === "linkedin"; const limit = d.kind === "linkedin_connection" ? limits.linkedinConnectionChars : limits.linkedinMessageChars;
-  const words = body.trim() ? body.trim().split(/\s+/).length : 0; const over = isLi && body.length > limit; const mappings = ev?.mappings ?? [];
-  const ap = d.approval; const archived = d.status === "archived";
-  const doAssist = () => { const el = ta.current; const sel = el && el.selectionStart !== el.selectionEnd ? body.slice(el.selectionStart, el.selectionEnd) : null; void act.run(() => aiEditAction(d.id, { action: assist, customInstruction: custom || null, selection: sel }), { onOk: (r) => { onMsg(`New version created (${r.changes.join("; ") || "edited"}) – score ${r.score}${r.blocking ? ", BLOCKED by hard checks" : ""}. Your previous version is kept in the version history.`); setMode("preview"); } }); };
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0; const over = isLi && body.length > limit; const mappings = ev?.mappings ?? []; const ap = d.approval; const archived = d.status === "archived"; const vd = verdict(d);
+  const edit = (action: EditAction, text?: string) => { const el = ta.current; const sel = el && el.selectionStart !== el.selectionEnd ? body.slice(el.selectionStart, el.selectionEnd) : null; void act.run(() => aiEditAction(d.id, { action, customInstruction: text ?? null, selection: action === "rewrite_selection" ? sel : null }), { onOk: (r) => { onMsg(`Updated – ${r.changes.join("; ") || "edited"}${r.blocking ? ". It now fails a safety check and can't be approved." : ""} Your previous version is kept in Details → Versions.`); setAsk(""); setMode("preview"); } }); };
+  const copy = (part: "subject" | "body" | "all") => async () => { const r = await copyAction(d.id, part); if (r.ok) { if (!r.data.approved) onMsg("Copied. Note: this draft isn't approved yet."); return r.data.text; } onMsg(r.error); return null; };
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <DraftStatusBadge status={d.status} />{d.simulated && <SimBadge />}{d.conditional && <Badge tone="warning" title="No real conversation exists: only usable if a first message was actually sent">Conditional follow-up</Badge>}
-        <Badge tone="outline">v{v.number} · {v.source.replace("_", " ")}</Badge>{d.outreachState !== "none" && <Badge tone={d.outreachState === "manually_sent" ? "primary" : "neutral"}>{OUTREACH_STATE_LABEL[d.outreachState]}</Badge>}
-        {ap.state === "approved" && <Badge tone="success"><Check className="h-3 w-3" />Approval valid for this exact text</Badge>}{ap.state === "stale" && <Badge tone="danger">Approval no longer valid</Badge>}
-      </div>
-      {ap.state === "stale" && <p role="alert" className="rounded-md bg-danger-soft p-2.5 text-xs text-danger">Previously approved, but it must be re-checked: {ap.reasons.join("; ")}. It is not presented as ready for external use.</p>}
-      {v.note && <p className="text-[11px] text-muted">Version note: {v.note}</p>}
-
-      <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-md border border-border p-0.5 text-xs"><button className={cn("cursor-pointer rounded px-2.5 py-1", mode === "preview" ? "bg-primary-soft font-medium text-primary" : "text-muted")} onClick={() => setMode("preview")}>Recipient preview</button><button className={cn("cursor-pointer rounded px-2.5 py-1", mode === "edit" ? "bg-primary-soft font-medium text-primary" : "text-muted")} onClick={() => setMode("edit")}><Pencil className="mr-1 inline h-3 w-3" />Edit</button></div>
-        <div className={cn("text-[11px] tabular-nums", over ? "font-medium text-danger" : "text-muted")}>{words} words · {body.length}{isLi ? `/${limit}` : ""} chars{over && " – over the configured limit"}</div>
-      </div>
-
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-[13px]"><span className={cn("font-medium", vd.tone)} data-testid="verdict">{vd.text}</span>{d.simulated && <SimBadge />}{d.conditional && <Badge tone="warning" title="Only usable if a first message was actually sent">Conditional follow-up</Badge>}{d.outreachState !== "none" && <span className="text-xs text-muted">{OUTREACH_STATE_LABEL[d.outreachState]}</span>}{v.number > 1 && <span className="text-xs text-muted">version {v.number}</span>}</div>
+      {v.note && <p className="text-xs text-muted">{v.note}</p>}
       {mode === "preview" ? (
         <div className="space-y-2">
-          {d.channel === "email" && <div className="rounded-md border border-border bg-surface px-3 py-2 text-[13px]"><span className="text-muted">Subject: </span><b>{v.subject}</b></div>}
+          {d.channel === "email" && <div className="text-[15px]"><span className="text-muted">Subject </span><b>{v.subject}</b></div>}
           <Preview body={v.body} mappings={mappings} inspected={inspected} onInspect={onInspect} />
-          <p className="text-[11px] text-muted">Click a sentence to inspect its evidence. <span className="rounded-sm bg-success-soft px-1">supported</span> <span className="rounded-sm bg-warning-soft px-1">needs your review</span> <span className="rounded-sm bg-danger-soft px-1">unsupported</span> · questions have a dotted underline. Research references are internal only and never part of the message.</p>
-          {!!v.subjectOptions.length && d.channel === "email" && <div className="flex flex-wrap items-center gap-1.5 text-xs"><span className="text-muted">Alternative subjects:</span>{v.subjectOptions.map((s) => <button key={s} className="cursor-pointer rounded-full border border-border-strong px-2 py-0.5 hover:bg-subtle" onClick={() => { setSubject(s); setMode("edit"); }}>{s}</button>)}</div>}
+          <div className="flex items-center justify-between text-xs text-muted"><span className={over ? "text-danger" : ""}>{words} words · {body.length}{isLi ? `/${limit}` : ""} characters{over && " – over your limit"}</span><span>Click a sentence to see what it&apos;s based on (opens Details)</span></div>
+          {!!v.subjectOptions.length && d.channel === "email" && <div className="flex flex-wrap items-center gap-1.5 text-xs"><span className="text-muted">Other subjects:</span>{v.subjectOptions.map((x) => <button key={x} className="cursor-pointer rounded-full border border-border px-2 py-0.5 hover:bg-subtle" onClick={() => { setSubject(x); setMode("edit"); }}>{x}</button>)}</div>}
         </div>
       ) : (
         <div className="space-y-2">
           {d.channel === "email" && <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>}
-          <Field label="Message (plain text)" hint="Select text and use “Rewrite selection” to change just that part."><Textarea ref={ta} rows={12} value={body} onChange={(e) => setBody(e.target.value)} className="font-sans" /></Field>
-          <div className="flex flex-wrap gap-2"><Button variant="primary" size="sm" disabled={!dirty || act.pending} onClick={() => void act.run(() => saveEditAction(d.id, { subject: d.channel === "email" ? subject : null, body }), { onOk: (r) => { onMsg(`Saved as a new version – internal score ${r.score}${r.blocking ? " (blocked by hard checks)" : ""}. Any earlier approval was invalidated.`); setMode("preview"); } })}>{act.pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Save as new version</Button><Button size="sm" disabled={!dirty} onClick={() => { setSubject(v.subject ?? ""); setBody(v.body); }}><Undo2 className="h-3.5 w-3.5" />Discard changes</Button></div>
+          <Field label="Message" hint="Select text and ask the AI below to rewrite just that part."><Textarea ref={ta} rows={12} value={body} onChange={(e) => setBody(e.target.value)} className="font-sans text-[14px] leading-relaxed" /></Field>
+          <div className="flex gap-2"><Button variant="primary" size="sm" disabled={!dirty || act.pending} onClick={() => void act.run(() => saveEditAction(d.id, { subject: d.channel === "email" ? subject : null, body }), { onOk: (r) => { onMsg(`Saved${r.blocking ? ", but it now fails a safety check" : ""}. Any earlier approval was cancelled.`); setMode("preview"); } })}>{act.pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Save changes</Button><Button size="sm" onClick={() => { setSubject(v.subject ?? ""); setBody(v.body); setMode("preview"); }}><Undo2 className="h-3.5 w-3.5" />Cancel</Button></div>
         </div>
       )}
       <ErrorNote error={act.error} />
-
-      <div className="rounded-md border border-border p-2.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium"><Sparkles className="h-3.5 w-3.5 text-primary" />Writing assistant <span className="font-normal text-muted">– creates a new version; the result is re-checked</span></div>
-        <div className="flex flex-wrap gap-1.5">{QUICK.map((q) => <button key={q} disabled={act.pending || dirty} onClick={() => void act.run(() => aiEditAction(d.id, { action: q }), { onOk: (r) => onMsg(`${EDIT_LABELS[q]}: new version created – score ${r.score}${r.blocking ? ", BLOCKED by hard checks" : ""}.`) })} className="cursor-pointer rounded-full border border-border-strong px-2.5 py-1 text-xs hover:bg-subtle disabled:opacity-50">{EDIT_LABELS[q]}</button>)}</div>
-        <div className="mt-2 grid gap-2 sm:grid-cols-[180px_1fr_auto]"><Select aria-label="Assistant action" value={assist} onChange={(e) => setAssist(e.target.value as EditAction)}>{EDIT_ACTIONS.map((a) => <option key={a} value={a}>{EDIT_LABELS[a]}</option>)}</Select><Input aria-label="Custom editing request" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={assist === "custom" ? "Describe the change you want" : "Optional note for the assistant"} /><Button size="sm" disabled={act.pending || dirty} onClick={doAssist}>{act.pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Apply</Button></div>
-        {dirty && <p className="mt-1 text-[11px] text-muted">Save or discard your manual edits first so the assistant never overwrites them.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" disabled={archived || dirty || ap.state === "approved"} onClick={() => onDialog("approve")}><ThumbsUp className="h-4 w-4" />{ap.state === "approved" ? "Approved" : "Approve"}</Button>
+        <CopyButton label={d.channel === "email" ? "Copy email" : "Copy message"} disabled={dirty} getText={copy("all")} />
+        <Button variant="ghost" size="sm" onClick={() => setMode(mode === "edit" ? "preview" : "edit")}><Pencil className="h-3.5 w-3.5" />{mode === "edit" ? "Done editing" : "Edit"}</Button>
+        <details className="relative ml-auto text-[13px]"><summary className="cursor-pointer list-none rounded-md px-2 py-1 text-muted hover:bg-subtle hover:text-foreground">More ▾</summary>
+          <div className="absolute right-0 z-10 mt-1 w-56 space-y-0.5 rounded-lg border border-border bg-surface p-1.5 shadow-lg">
+            <button className="block w-full cursor-pointer rounded px-2 py-1.5 text-left hover:bg-subtle" onClick={() => onDialog("sent")}>I sent this myself…</button>
+            {d.channel === "email" && <div className="px-2 py-1"><CopyButton label="Copy subject only" disabled={!v.subject} getText={copy("subject")} /></div>}
+            {addVariation && <button className="block w-full cursor-pointer rounded px-2 py-1.5 text-left hover:bg-subtle" onClick={addVariation}>Write another version</button>}
+            {canCompare && <button className="block w-full cursor-pointer rounded px-2 py-1.5 text-left hover:bg-subtle" onClick={onCompare}>Compare versions</button>}
+            <button className="block w-full cursor-pointer rounded px-2 py-1.5 text-left hover:bg-subtle" disabled={d.preferred} onClick={() => void act.run(() => setPreferredAction(d.id))}>{d.preferred ? "Preferred ✓" : "Mark as preferred"}</button>
+            <button className="block w-full cursor-pointer rounded px-2 py-1.5 text-left hover:bg-subtle" onClick={() => void act.run(() => (archived ? unarchiveAction(d.id) : archiveAction(d.id)))}>{archived ? "Restore" : "Archive"}</button>
+            {rejecting ? <div className="flex gap-1 p-1"><Input aria-label="Reason for rejecting" className="h-7" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void act.run(() => rejectAction(d.id, reason), { onOk: () => setRejecting(false) })}>OK</Button></div> : <button className="block w-full cursor-pointer rounded px-2 py-1.5 text-left text-danger hover:bg-subtle" disabled={archived} onClick={() => setRejecting(true)}><ThumbsDown className="mr-1 inline h-3 w-3" />Reject</button>}
+          </div></details>
       </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button variant="primary" size="sm" disabled={archived || d.status === "approved" && ap.state === "approved" || dirty} onClick={() => onDialog("approve")}><ThumbsUp className="h-3.5 w-3.5" />{ap.state === "approved" ? "Approved" : "Review & approve"}</Button>
-        {rejecting ? (<><Input aria-label="Reason for rejecting" className="h-8 w-44" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason" /><Button size="sm" onClick={() => void act.run(() => rejectAction(d.id, rejectReason), { onOk: () => setRejecting(false) })}>Confirm reject</Button></>) : <Button size="sm" disabled={archived} onClick={() => setRejecting(true)}><ThumbsDown className="h-3.5 w-3.5" />Reject</Button>}
-        <Button size="sm" onClick={() => void act.run(() => (archived ? unarchiveAction(d.id) : archiveAction(d.id)))}><Archive className="h-3.5 w-3.5" />{archived ? "Restore" : "Archive"}</Button>
-        <Button size="sm" disabled={d.isRecommended && d.preferred || d.preferred} onClick={() => void act.run(() => setPreferredAction(d.id))}>{d.preferred ? "Preferred ✓" : "Mark preferred"}</Button>
+      <div className="space-y-2 rounded-lg bg-subtle/60 p-3">
+        <div className="flex flex-wrap gap-1.5">{QUICK.map((q) => <button key={q} disabled={act.pending || dirty} onClick={() => edit(q)} className="cursor-pointer rounded-full border border-border bg-surface px-2.5 py-1 text-xs hover:bg-subtle disabled:opacity-50">{EDIT_LABELS[q]}</button>)}</div>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) edit(mode === "edit" && ta.current && ta.current.selectionStart !== ta.current.selectionEnd ? "rewrite_selection" : "custom", ask.trim()); }}><Input aria-label="Tell the AI what to change" value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Tell the AI what to change… e.g. “mention the webinar, make it warmer”" disabled={dirty} /><Button type="submit" size="sm" disabled={act.pending || dirty || !ask.trim()}>{act.pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}Apply</Button></form>
+        {dirty && <p className="text-xs text-muted">Save or cancel your own edits first, so the AI never overwrites them.</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
-        <span className="text-[11px] text-muted">Copy (copying is not sending):</span>
-        <CopyButton label="Subject" disabled={!v.subject} getText={async () => { const r = await copyAction(d.id, "subject"); if (r.ok) { if (!r.data.approved) onMsg("Copied – note this draft is not approved."); return r.data.text; } onMsg(r.error); return null; }} />
-        <CopyButton label="Body" getText={async () => { const r = await copyAction(d.id, "body"); if (r.ok) { if (!r.data.approved) onMsg("Copied – note this draft is not approved."); return r.data.text; } onMsg(r.error); return null; }} />
-        <CopyButton label="Complete message" getText={async () => { const r = await copyAction(d.id, "all"); if (r.ok) { if (!r.data.approved) onMsg("Copied – note this draft is not approved."); return r.data.text; } onMsg(r.error); return null; }} />
-        <Button size="sm" className="ml-auto" onClick={() => onDialog("sent")}><Send className="h-3.5 w-3.5" />I sent this manually…</Button>
-      </div>
-      {ev && !!ev.issues.length && <ul className="sr-only">{ev.issues.map((i, n) => <li key={n}><SeverityIcon s={i.severity} />{i.message}</li>)}</ul>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { generationJobItems, generationJobs } from "@/db/schema";
+import { generationJobItems, generationJobs, prospects, researchJobs } from "@/db/schema";
 import type { Ctx } from "../db/context";
 import { getDraftDetail, type VersionRow } from "./drafts";
 import { listLibrary } from "./queries";
@@ -29,5 +29,8 @@ export async function studioData(c: Ctx, prospectId: string, selectedId: string 
   const limits: Limits = { linkedinConnectionChars: settings.linkedinConnectionChars, linkedinMessageChars: settings.linkedinMessageChars, threshold: settings.qualityThreshold, maxAiCalls: settings.maxAiCallsPerPackage, variations: settings.variations };
   const [j] = await c.db.select({ j: generationJobs, i: generationJobItems }).from(generationJobItems).innerJoin(generationJobs, eq(generationJobs.id, generationJobItems.jobId)).where(and(eq(generationJobItems.workspaceId, c.ws), eq(generationJobItems.prospectId, prospectId))).orderBy(desc(generationJobItems.createdAt)).limit(1);
   const job: ActiveJob = j && Date.now() - j.j.updatedAt.getTime() < 30 * 60_000 ? { id: j.j.id, status: j.j.status, stage: j.j.stage, items: [{ name: null, status: j.i.status, error: j.i.error }] } : null;
-  return { drafts, selectedId: pick, extra, senders, limits, job };
+  const [pr] = await c.db.select({ companyId: prospects.companyId }).from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, prospectId)));
+  const [rj] = pr?.companyId ? await c.db.select({ id: researchJobs.id, status: researchJobs.status, stage: researchJobs.stage, updatedAt: researchJobs.updatedAt }).from(researchJobs).where(and(eq(researchJobs.workspaceId, c.ws), eq(researchJobs.companyId, pr.companyId))).orderBy(desc(researchJobs.createdAt)).limit(1) : [];
+  const research = rj && Date.now() - rj.updatedAt.getTime() < 30 * 60_000 ? { id: rj.id, status: rj.status } : null;
+  return { drafts, selectedId: pick, extra, senders, limits, job, research };
 }

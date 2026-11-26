@@ -6,6 +6,7 @@ import { addVariation, aiEditDraft, applyProposal, copilotAsk, copilotHistory, d
 import { approveDraft, archiveDraft, composeDraft, editDraft, getDraftDetail, recordCopied, recordManualSend, rejectDraft, restoreVersion, setPreferred, unarchiveDraft } from "@/server/outreach/drafts";
 import { cancelGenerationJob, createGenerationJob, getGenerationJob, previewBatch, retryFailedItems, startGenerationInProcess, type GenConfig } from "@/server/outreach/jobs";
 import { studioContext } from "@/server/outreach/queries";
+import { startQuickOutreach } from "@/server/outreach/quick";
 import { archiveSender, saveSender } from "@/server/outreach/senders";
 import { getOutreachSettings, saveOutreachSettings } from "@/server/outreach/settings";
 import { ASSET_KINDS, EDIT_ACTIONS, STRATEGIES } from "@/lib/outreach/schemas";
@@ -67,3 +68,6 @@ export const saveSenderAction = async (input: unknown, id?: string) => wrap(asyn
 export const archiveSenderAction = async (id: string) => wrap(async (c) => { await archiveSender(c, guard(Id, id)); return null; });
 export const getOutreachSettingsAction = async () => wrap(async (c) => getOutreachSettings(c));
 export const saveOutreachSettingsAction = async (patch: unknown) => wrap(async (c) => saveOutreachSettings(c, patch));
+
+/** Home: contact + research + generate in one step (chains the existing services; all budgets and safety gates apply). */
+export const quickOutreachAction = async (input: unknown) => wrap(async (c) => startQuickOutreach(c, input));

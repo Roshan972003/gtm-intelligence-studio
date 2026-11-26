@@ -19,7 +19,7 @@ export function CommandPalette({ open, onOpenChange, onQuickAdd }: { open: boole
     { id: "qa", label: "Quick add prospect", hint: "Action", icon: UserPlus, run: onQuickAdd },
     { id: "imp", label: "Import CSV", hint: "Action", icon: Upload, run: () => router.push("/import") },
     { id: "dup", label: "Review duplicates", hint: "Action", icon: Copy, run: () => router.push("/duplicates") },
-    ...NAV.map((n) => ({ id: n.href, label: n.label, hint: n.status === "live" ? "Go to" : `Planned · Phase ${n.phase}`, icon: n.icon, run: () => router.push(n.href) })),
+    ...NAV.map((n) => ({ id: n.href, label: n.label, hint: n.status === "live" ? "Go to" : `Coming soon`, icon: n.icon, run: () => router.push(n.href) })),
   ], [router, onQuickAdd]);
   const shown = items.filter((i) => i.label.toLowerCase().includes(q.toLowerCase()));
   useEffect(() => { listRef.current?.children[idx]?.scrollIntoView({ block: "nearest" }); }, [idx]);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 – Phase 4.5: simpler UI (2026-11-26)
+- Navigation grouped into Home, Contacts, Outreach, Inbox, Insights, AI Chat, AI Instructions, Settings (all existing routes kept; unbuilt modules marked "Soon").
+- Home is one form: company + recipient email → research → drafts (chains existing services; cache, budgets and safety gates apply; real progress).
+- Outreach Studio is message-first (Email / LinkedIn / Follow-ups, recommended version, quick + plain-language AI edits, Approve / Copy); evidence, scores, versions and copilot moved into Options / Details drawers.
+- Contacts tabs (People, Companies, Campaigns, Import, Duplicates); AI Instructions simple view (free text) with the structured editor under Advanced.
+
 ## 0.4.0 – Phase 4: Outreach Studio (2026-11-26)
 ### Added
 - Evidence eligibility with a per-request allow-list (verified / user-supplied / source-backed tiers), personalisation context builder, generation readiness (ready / limited / needs info / blocked), deterministic strategy and discovery-question ranking.

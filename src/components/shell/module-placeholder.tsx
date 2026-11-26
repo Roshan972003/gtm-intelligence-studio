@@ -1,10 +1,10 @@
 import { Hammer } from "lucide-react";
 import { Badge, EmptyState } from "@/components/ui/primitives";
-import { NAV } from "@/config/nav";
+import { NAV, matchesNav } from "@/config/nav";
 
 /** Honest placeholder: no fake data, no pretend controls. */
 export function ModulePlaceholder({ href }: { href: string }) {
-  const n = NAV.find((x) => x.href === href)!;
+  const n = NAV.find((x) => matchesNav(x, href))!;
   return (
     <div>
       <div className="mb-5 flex items-center gap-2">

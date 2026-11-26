@@ -20,3 +20,4 @@ export type SenderView = { id: string; label: string; name: string; designation:
 export type Limits = { linkedinConnectionChars: number; linkedinMessageChars: number; threshold: number; maxAiCalls: number; variations: number };
 export type CopilotMsg = { id: string; role: string; content: string; draftId: string | null; proposal: { subject: string | null; body: string; note: string; check: { hardFailures: string[]; warnings: number; score: number; blocking: boolean } } | null; proposalStatus: string | null; simulated: boolean; createdAt: string };
 export type ActiveJob = { id: string; status: string; stage: string; items: { name: string | null; status: string; error: string | null }[] } | null;
+export type ResearchProgress = { id: string; status: string } | null;

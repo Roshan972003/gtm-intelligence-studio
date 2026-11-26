@@ -26,6 +26,7 @@ export function Studio({ initialState, initialTab }: { initialState: Instruction
   const [draft, setDraft] = useState(initialState.draft);
   const [versions, setVersions] = useState<InstructionVersion[]>(initialState.versions);
   const [tab, setTab] = useState(TAB_IDS.includes(initialTab) ? initialTab : "business");
+  const [advanced, setAdvanced] = useState(TAB_IDS.includes(initialTab));
   const [status, setStatus] = useState<Status>("saved");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -106,11 +107,11 @@ export function Studio({ initialState, initialTab }: { initialState: Instruction
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold tracking-tight">Master Instructions</h2>
+            <h2 className="text-lg font-semibold tracking-tight">AI Instructions</h2>
             {latest ? <Badge tone="success">Published v{latest.number}</Badge> : <Badge tone="warning">Never published</Badge>}
             {dirty && <Badge tone="warning">Unpublished changes</Badge>}
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] text-muted">Everything the AI must consider. Changes autosave to a <b>draft</b>; only <b>published</b> versions are recorded against generated messages.</p>
+          <p className="mt-1 max-w-2xl text-[13px] text-muted">Tell the AI about your product and how to write. Changes autosave as a <b>draft</b>; click <b>Publish</b> to make them apply to new messages.</p>
         </div>
         <div className="flex items-center gap-2">
           <SaveIndicator status={status} onRetry={() => void flushNow()} />
@@ -125,6 +126,15 @@ export function Studio({ initialState, initialTab }: { initialState: Instruction
         </div>
       ) : null}
 
+      {!advanced ? (
+        <div className="space-y-6" data-testid="simple-instructions">
+          {([["business.productDescription", "About your product, audience and goals", "What are you building, who is it for, and what do you want to learn? Be honest about the stage – the AI won't claim more.", 6], ["outreach.general", "How should messages be written?", "Tone, length, what to always include, what to never say. Plain language is fine.", 6], ["outreach.email", "Email only (optional)", "Anything specific to emails.", 3], ["outreach.linkedin", "LinkedIn only (optional)", "Anything specific to LinkedIn messages.", 3]] as const).map(([k, label, hint, rows]) => (
+            <div key={k} className="space-y-1.5"><Label htmlFor={`si-${k}`} className="text-[13px] font-medium">{label}</Label><Textarea id={`si-${k}`} rows={rows} value={draft.fields[k] ?? ""} onChange={(e) => update((d) => ({ ...d, fields: { ...d.fields, [k]: e.target.value } }))} placeholder={hint} className="text-[14px] leading-relaxed" /></div>
+          ))}
+          <button type="button" className="cursor-pointer text-[13px] text-muted underline-offset-2 hover:text-foreground hover:underline" onClick={() => setAdvanced(true)}>Advanced: structured rules, priorities, versions</button>
+        </div>
+      ) : (
+        <div className="space-y-4"><button type="button" className="cursor-pointer text-[13px] text-muted underline-offset-2 hover:text-foreground hover:underline" onClick={() => setAdvanced(false)}>← Back to simple view</button>
       <div className="relative">
         <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" />
         <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all instructions and fields…" aria-label="Search instructions" className="pl-8" />
@@ -151,6 +161,9 @@ export function Studio({ initialState, initialTab }: { initialState: Instruction
             <TabsContent value="import"><ImportExportTab draft={draft} update={update} /></TabsContent>
           </div>
         </Tabs>
+      )}
+
+        </div>
       )}
 
       <Dialog open={publishOpen} onOpenChange={setPublishOpen}>

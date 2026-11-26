@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck } from "lucide-react";
 import { useQuickAdd } from "@/components/crm/quick-add";
-import { NAV } from "@/config/nav";
+import { NAV, matchesNav } from "@/config/nav";
 import { Badge, Button } from "@/components/ui/primitives";
 import { ThemeToggle } from "./theme";
 import { CommandPalette } from "./command-palette";
@@ -29,7 +29,7 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
   }, []);
   const [prev, setPrev] = useState(pathname);
   if (prev !== pathname) { setPrev(pathname); setMobileOpen(false); }
-  const current = NAV.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)));
+  const current = NAV.find((n) => matchesNav(n, pathname));
 
   const nav = (
     <nav aria-label="Primary" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
@@ -40,7 +40,7 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
             className={cn("group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors", active ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-subtle hover:text-foreground", collapsed && "lg:justify-center lg:px-0")}>
             <n.icon className="h-4 w-4 shrink-0" />
             <span className={cn("flex-1 truncate", collapsed && "lg:hidden")}>{n.label}</span>
-            {n.status === "planned" && <span className={cn("rounded bg-subtle px-1 text-[10px] text-muted", collapsed && "lg:hidden")}>P{n.phase}</span>}
+            {n.status === "planned" && <span className={cn("rounded bg-subtle px-1 text-[10px] text-muted", collapsed && "lg:hidden")}>Soon</span>}
           </Link>
         );
       })}
@@ -67,7 +67,7 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu className="h-4 w-4" /></Button>
           <h1 className="truncate text-[13px] font-medium">{current?.label ?? "Not found"}</h1>
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="primary" size="sm" onClick={quickAdd.open} aria-label="Quick add prospect"><Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Quick add</span></Button>
+            <Button variant="primary" size="sm" onClick={quickAdd.open} aria-label="Quick add prospect"><Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Add contact</span></Button>
             <Badge tone={dryRun ? "success" : "warning"} title="No messages are ever sent in Phase 1"><ShieldCheck className="h-3 w-3" />{dryRun ? "DRY_RUN on" : "DRY_RUN off"}</Badge>
             <button onClick={() => setPaletteOpen(true)} className="hidden h-7 cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-2 text-xs text-muted hover:bg-subtle sm:flex" aria-label="Open command palette">
               <Search className="h-3.5 w-3.5" />Search<kbd className="rounded bg-subtle px-1 font-mono text-[10px]">⌘K</kbd>

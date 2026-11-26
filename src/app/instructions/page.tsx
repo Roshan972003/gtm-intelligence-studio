@@ -4,11 +4,11 @@ import { getContext } from "@/server/db/context";
 import { Studio } from "@/components/instructions/studio";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Master Instructions" };
+export const metadata: Metadata = { title: "AI Instructions" };
 
 export default async function InstructionsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const tab = typeof sp.tab === "string" ? sp.tab : "business";
+  const tab = typeof sp.tab === "string" ? sp.tab : "";
   const state = await readState(await getContext());
   return <Studio initialState={state} initialTab={tab} />;
 }

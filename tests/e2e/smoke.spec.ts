@@ -18,8 +18,8 @@ const quickAdd = async (page: Page, f: { company: string; website?: string; emai
 
 test("navigation: honest placeholders for later phases", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Overview" }).first()).toBeVisible();
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /Conversations/ }).click();
+  await expect(page.getByRole("heading", { name: "Who do you want to reach?" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Inbox/ }).click();
   await expect(page.getByText(/Not implemented/).first()).toBeVisible();
 });
 
@@ -154,5 +154,5 @@ test("8. Persistence after reload and Master Instructions still work", async ({ 
   await page.reload();
   await expect(page.getByText(/Published v1/).first()).toBeVisible();
   await page.goto("/");
-  await expect(page.getByText("Prospects").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Who do you want to reach?" })).toBeVisible();
 });
