@@ -20,3 +20,6 @@ Then run the app with `DATABASE_URL` set. Production also needs `GTM_DEPLOYMENT=
 
 ## Key constraints (what protects data)
 `identity_aliases` UNIQUE(workspace, entity_type, kind, value) · partial UNIQUE on active `suppression_list` rows · UNIQUE(workspace, lower(name)) on campaigns/saved views · UNIQUE(workspace, entity_type, key) on custom field definitions · FK cascades only from workspace; activity events and suppression keep history.
+
+## Backup and restore (local PGlite)
+Stop the dev server, then `npm run db:backup` (writes `backups/gtm-<timestamp>.tar.gz`, git-ignored) and copy it somewhere safe. Restore with `npm run db:restore -- backups/<file>.tar.gz` – the current `.data` is moved aside (`.data.before-restore-<ts>`), never deleted. Neon (production) uses Neon's own branching/point-in-time restore.

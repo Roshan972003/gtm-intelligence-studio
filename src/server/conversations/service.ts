@@ -14,6 +14,7 @@ import { runStructured } from "@/lib/ai/run";
 import { normalizeForMatch } from "@/lib/research/verify";
 import { productText } from "@/lib/outreach/rules";
 import "@/lib/discovery/mock";
+import { customerText, splitTurns } from "@/lib/discovery/transcript";
 import { AnalysisSchema, ReplySchema, analysePrompts, replyPrompts, type Category } from "@/lib/discovery/schemas";
 
 export const MSG_KINDS = ["reply", "sent", "transcript", "note"] as const; export const CHANNELS = ["email", "linkedin", "other"] as const;
@@ -75,13 +76,17 @@ export async function analyseConversation(c: Ctx, prospectId: string, o: { force
   const input = { prospect: { role: t.prospect.designation, company: co?.n ?? null }, messages: t.messages.map((m) => ({ id: m.id, kind: m.kind, direction: m.direction, at: m.sentAt.toISOString().slice(0, 10), text: m.body.slice(0, 20_000) })) };
   const p = analysePrompts({ instructionsText: eff.resolution.compiledText, input });
   const r = await runStructured({ agent: "discovery.analyse", ...p, schema: AnalysisSchema, maxOutputTokens: 6000, timeoutMs: 90_000, forceRefresh: o.force, cacheSalt: hash }, provider, { store: dbAiStore(c) });
-  const customerText = ms.map((m) => ({ id: m.id, n: normalizeForMatch(m.body) }));
+  // Attribution: replies are the customer's own words. In a pasted conversation only the customer's LABELLED turns count; unlabelled pastes and your own notes can't prove who spoke.
+  const sender = await defaultSender(c); const cn = [t.prospect.displayName, t.prospect.firstName, t.prospect.lastName, t.prospect.email?.split("@")[0]].filter(Boolean) as string[];
+  const sources = ms.map((m) => { if (m.kind === "reply") return { id: m.id, n: normalizeForMatch(m.body), attributed: true }; if (m.kind === "transcript") { const ct = customerText(splitTurns(m.body, { customerNames: cn, ourNames: [sender?.name ?? ""] })); return { id: m.id, n: normalizeForMatch(ct ?? m.body), attributed: ct !== null }; } return { id: m.id, n: normalizeForMatch(m.body), attributed: false }; });
+  const ourOnly = t.messages.filter((m) => m.kind === "transcript").flatMap((m) => splitTurns(m.body, { customerNames: cn, ourNames: [sender?.name ?? ""] }).filter((x) => x.who === "us").map((x) => normalizeForMatch(x.text)));
   type Row = { type: string; statement: string; quote: string | null; kind: string; messageId: string | null };
   const rows = r.data.findings.flatMap((f): Row[] => {
-    const q = f.quote?.trim() ?? ""; const src = q.length >= 8 ? customerText.find((m) => m.n.includes(normalizeForMatch(q))) : undefined;
-    if ((f.category === "willingness_to_pay" || f.category === "pilot_interest") && !src) return [];   // only when evidenced
+    const q = f.quote?.trim() ?? ""; const nq = normalizeForMatch(q); const src = q.length >= 8 ? sources.find((m) => m.n.includes(nq)) : undefined; const ours = ourOnly.some((x) => x.includes(nq)) && !src?.attributed;
+    if ((f.category === "willingness_to_pay" || f.category === "pilot_interest") && !src?.attributed) return [];   // only when the customer demonstrably said it
     if (f.category === "next_question") return [{ type: f.category, statement: f.statement, quote: null, kind: "interpretation", messageId: null }];
-    return [{ type: f.category, statement: f.statement, quote: src ? q : null, kind: src ? "explicit" : "interpretation", messageId: src?.id ?? null }];
+    if (ours) return [{ type: f.category, statement: f.statement, quote: null, kind: "interpretation", messageId: null }];   // the quote is the SENDER's own line – never attributed to the customer
+    return [{ type: f.category, statement: f.statement, quote: src ? q : null, kind: !src ? "interpretation" : src.attributed ? "explicit" : "unattributed", messageId: src?.id ?? null }];
   });
   const analysisId = await c.db.transaction(async (tx) => {
     await tx.delete(discoveryFindings).where(and(eq(discoveryFindings.workspaceId, c.ws), eq(discoveryFindings.conversationId, t.conversation!.id)));

@@ -14,7 +14,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
-    "db:import-legacy": "tsx --conditions=react-server scripts/import-legacy.ts"
+    "db:import-legacy": "tsx --conditions=react-server scripts/import-legacy.ts",
+    "db:backup": "node scripts/db-backup.mjs",
+    "db:restore": "node scripts/db-restore.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.0",

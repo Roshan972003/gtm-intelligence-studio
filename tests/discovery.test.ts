@@ -47,6 +47,18 @@ describe("analysis", () => {
   });
 });
 
+describe("speaker attribution in pasted conversations", () => {
+  it("only the customer's labelled turns become 'customer said'; the sender's own lines and unlabelled pastes never do", async () => {
+    const p = await person("Jane Doe"); const talk = "Sam Rivera: Do you struggle with scheduling posts manually every week?\nJane Doe: We use HubSpot and spreadsheets for everything right now.\nSam Rivera: I think budget is the real blocker for most teams.";
+    await addMessage(c, { prospectId: p.id, channel: "linkedin", kind: "transcript", body: talk, occurredAt: at });
+    const w = analyser([{ category: "tool", statement: "Uses HubSpot", quote: "We use HubSpot and spreadsheets for everything right now." }, { category: "pain_point", statement: "Scheduling is manual", quote: "Do you struggle with scheduling posts manually every week?" }, { category: "objection", statement: "Budget blocks teams", quote: "budget is the real blocker for most teams" }]);
+    await (await import("@/server/outreach/senders")).saveSender(c, { label: "Main", name: "Sam Rivera" }); await analyseConversation(c, p.id, { provider: w });
+    const by = Object.fromEntries((await db.select().from(discoveryFindings)).map((x) => [x.type, x])); expect(by.tool.kind).toBe("explicit"); expect(by.pain_point).toMatchObject({ kind: "interpretation", evidenceQuote: null }); expect(by.objection).toMatchObject({ kind: "interpretation", evidenceQuote: null });
+    const q = await person("Kim Lo"); await addMessage(c, { prospectId: q.id, channel: "email", kind: "transcript", body: "Honestly spreadsheets are what we rely on.", occurredAt: at }); await analyseConversation(c, q.id, { provider: analyser([{ category: "tool", statement: "Spreadsheets", quote: "spreadsheets are what we rely on" }]) });
+    expect((await db.select().from(discoveryFindings).where(eq(discoveryFindings.prospectId, q.id)))[0].kind).toBe("unattributed");
+  });
+});
+
 describe("insights and chat", () => {
   async function seed() {
     const a = await person("Ann Lee", "Retail"); const b = await person("Bob Ray", "SaaS"); const d = await person("Cy Dow", "SaaS");
@@ -54,9 +66,13 @@ describe("insights and chat", () => {
     await addMessage(c, { prospectId: d.id, channel: "email", kind: "sent", body: "hello", occurredAt: at }); return { a, b, d };
   }
   it("counts DISTINCT respondents, defines reply rate honestly, filters, and hides simulated findings by default", async () => {
-    await seed(); const i = await insights(c); expect(i.counts).toMatchObject({ prospectsContacted: 3, respondents: 2, meaningful: 2 }); expect(i.replyRate).toMatchObject({ respondents: 2, contacted: 3, pct: 67 });
+    await seed(); const i = await insights(c); expect(i.counts).toMatchObject({ prospectsContacted: 3, respondents: 2, meaningful: 2 }); expect(i.replyRate).toMatchObject({ respondents: 2, contacted: 3, unlinked: 0, pct: 67 });
     expect(i.tools).toEqual([{ label: "uses hubspot", count: 2 }]);   // 2 people, 4 findings → counted once per person
     expect((await insights(c, { industry: "SaaS" })).counts).toMatchObject({ prospectsContacted: 2, respondents: 1 }); expect((await insights(c, { category: "tool" })).drill).toHaveLength(4);
+  });
+  it("reply rate uses unique CONTACTED people only; replies from never-contacted people are reported separately", async () => {
+    await seed(); const e = await person("Eve Fox", "SaaS"); await addMessage(c, { prospectId: e.id, channel: "email", kind: "reply", body: "Unsolicited reply from someone never contacted.", occurredAt: at });
+    const i = await insights(c); expect(i.counts).toMatchObject({ prospectsContacted: 3, respondents: 3 }); expect(i.replyRate).toMatchObject({ respondents: 2, contacted: 3, unlinked: 1, pct: 67 });
   });
   it("chat answers only from retrieved sources: invented citations are dropped, the sample size is passed, history persists, and empty data says so", async () => {
     expect((await ask(c, { question: "What are the most common pain points?" }, { provider: new MockProvider() })).sessionId).toBeTruthy(); let m = (await db.select().from(aiChatMessages)).find((x) => x.role === "assistant")!; expect(m.content).toMatch(/no stored evidence/i);
