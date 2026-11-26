@@ -7,6 +7,7 @@ import { publish, restoreVersion, saveDraft, withAudit, latestVersion } from "@/
 import { resolveInstructions } from "@/lib/instructions/resolve";
 import { sampleBlocks } from "@/lib/instructions/samples";
 import { runStructured, PlaygroundOutputSchema } from "@/lib/ai/run";
+import { dbAiStore, getAiProvider } from "@/server/ai/provider";
 import { AiError } from "@/lib/ai/provider";
 
 export type SaveResponse = { ok: true; revision: number; draftUpdatedAt: string; stamps: Record<string, { createdAt: string; updatedAt: string }> } | { ok: false; reason: "stale" | "invalid"; message: string };
@@ -59,7 +60,7 @@ const PlaygroundInput = z.object({
   task: z.string().min(1).max(2000),
 });
 export type PlaygroundResponse =
-  | { ok: true; source: string; versionNumber: number | null; contentHash: string; included: number; blocking: boolean; output: z.infer<typeof PlaygroundOutputSchema>; usage: { inputTokens: number; outputTokens: number; costUsd: number }; provider: string }
+  | { ok: true; source: string; versionNumber: number | null; contentHash: string; included: number; blocking: boolean; output: z.infer<typeof PlaygroundOutputSchema>; usage: { inputTokens: number; outputTokens: number; costUsd: number | null }; simulated: boolean; provider: string }
   | { ok: false; message: string };
 
 /** Compiles on the server from stored state (never trusts client-sent instructions) and calls the AI provider (mock in Phase 1). */
@@ -72,8 +73,8 @@ export async function runPlaygroundAction(input: unknown): Promise<PlaygroundRes
   const snap = p.data.source === "published" ? v!.snapshot : state.draft;
   const res = resolveInstructions(snap, { scopes: p.data.scopes, campaignId: p.data.campaignId || undefined, prospectId: p.data.prospectId || undefined });
   try {
-    const r = await runStructured({ agent: "playground", promptVersion: "playground@1", system: res.compiledText, user: p.data.task, schema: PlaygroundOutputSchema });
-    return { ok: true, source: p.data.source, versionNumber: p.data.source === "published" ? v!.number : null, contentHash: res.contentHash, included: res.included.length, blocking: res.hasBlockingConflicts, output: r.data, usage: r.usage, provider: r.provider };
+    const ctx = await getContext(); const r = await runStructured({ agent: "playground", promptVersion: "playground@1", system: res.compiledText, user: p.data.task, schema: PlaygroundOutputSchema, maxOutputTokens: 1500 }, await getAiProvider(ctx), { store: dbAiStore(ctx) });
+    return { ok: true, source: p.data.source, versionNumber: p.data.source === "published" ? v!.number : null, contentHash: res.contentHash, included: res.included.length, blocking: res.hasBlockingConflicts, output: r.data, usage: r.usage, provider: r.provider, simulated: r.simulated };
   } catch (e) {
     return { ok: false, message: e instanceof AiError ? e.message : "Unexpected error" };
   }

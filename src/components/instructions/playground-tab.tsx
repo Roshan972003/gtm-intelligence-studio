@@ -40,10 +40,10 @@ export function PlaygroundTab({ hasPublished, flush }: { hasPublished: boolean; 
         <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Result</h3>
         {!res ? <Card className="p-6 text-center text-[13px] text-muted">Run a test to see the output.</Card> : !res.ok ? <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-[13px] text-danger">{res.message}</p> : (
           <Card className="space-y-3 p-4 text-[13px]">
-            <div className="flex flex-wrap gap-1.5"><Badge tone="warning">Synthetic · {res.provider}</Badge><Badge tone="outline">{res.source === "published" ? `Published v${res.versionNumber}` : "Draft"}</Badge><Badge tone="outline">hash {res.contentHash}</Badge>{res.blocking && <Badge tone="danger">Blocking conflicts</Badge>}</div>
+            <div className="flex flex-wrap gap-1.5"><Badge tone={res.simulated ? "warning" : "success"}>{res.simulated ? "Simulated" : "Live"} · {res.provider}</Badge><Badge tone="outline">{res.source === "published" ? `Published v${res.versionNumber}` : "Draft"}</Badge><Badge tone="outline">hash {res.contentHash}</Badge>{res.blocking && <Badge tone="danger">Blocking conflicts</Badge>}</div>
             <p>{res.output.summary}</p>
             <div><div className="mb-1 text-xs font-medium">Instructions that influenced this ({res.included})</div>{res.output.influencedBy.length ? <div className="flex flex-wrap gap-1">{res.output.influencedBy.map((id) => <code key={id} className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[11px]">{id}</code>)}</div> : <p className="text-xs text-muted">None – only system rules and structured fields.</p>}</div>
-            <p className="text-xs text-muted">Tokens in/out: {res.usage.inputTokens}/{res.usage.outputTokens} · cost ${res.usage.costUsd.toFixed(4)}</p>
+            <p className="text-xs text-muted">Tokens in/out: {res.usage.inputTokens}/{res.usage.outputTokens} · cost {res.usage.costUsd === null ? "unknown (no pricing configured)" : `$${res.usage.costUsd.toFixed(4)}`}</p>
           </Card>
         )}
       </div>
