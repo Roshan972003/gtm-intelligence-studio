@@ -26,8 +26,16 @@ Status of each lives in `src/config/nav.ts` (`live` | `planned`) and `docs/ROADM
 - Conflict detection is deterministic and heuristic (see ADR-0003).
 - Autosaved draft + immutable published versions + restore-to-draft; import (plain text / JSON), export (JSON / Markdown), search, effective preview, mock-provider playground.
 
+## Intelligence foundation (Phase 2 – implemented)
+- **Companies & prospects** are evolving intelligence profiles, not CRM rows: typed fields, `unknown` stays unknown, provenance per field (user-provided / imported / public / verified / customer-stated / AI-inferred), original pasted text preserved as an immutable source note, completeness (not quality) indicators.
+- **Quick Add** (global button, ⌘K): channel-aware requirements, live duplicate hints, Smart Paste (deterministic extraction only), save / add another / open profile; "Save & research" is disabled until Phase 3.
+- **Identity**: definitive (domain, email, LinkedIn – DB-unique) vs similar (warnings only); safe merge with conflict review; shared inboxes handled.
+- **CSV import**: upload → map → validate → duplicate/conflict review → confirm → results; idempotent; never overwrites; blocks suppressed contacts.
+- **Campaigns** (many-to-many membership; objectives, discovery questions, hypotheses; no sequences), **custom fields** (8 types), **saved views**, bulk actions, filtered CSV export (formula-injection safe), archive/restore, audited **suppression**, activity timeline.
+- **Instruction hierarchy** over real context (ADR-0007) with Effective Instructions preview on Company 360, Prospect 360 and Campaign.
+
 ## Technology
-Next.js 16 App Router · TypeScript strict · Tailwind 4 · shadcn-style primitives (Radix) · Lucide · Drizzle ORM + Neon Postgres (schema ready, not yet wired) · Zod · Recharts (Phase 8) · Vitest + Playwright. AI: provider interface + mock now; Gemini first real adapter; Claude/OpenAI later.
+Next.js 16 App Router · TypeScript strict · Tailwind 4 · shadcn-style primitives (Radix) · Lucide · Drizzle ORM + PostgreSQL (Neon in production, PGlite locally – ADR-0006) · Zod · Recharts (Phase 8) · Vitest + Playwright. AI: provider interface + mock now; Gemini first real adapter; Claude/OpenAI later.
 
 ## Out of scope until their phase
-Sending, scraping/research, prospect CRUD, analytics, AI chat – see ROADMAP.
+Sending, scraping/research, AI generation, conversations, analytics, AI chat – see ROADMAP.

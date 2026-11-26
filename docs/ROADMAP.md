@@ -3,8 +3,8 @@
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | App foundation, design system, shell, Overview, Master Instructions Studio, DB schema/migration, AI provider + mock, tests | **Done** (verification checkpoint) |
-| 2 | Companies & prospects: CRUD, CSV import, duplicate detection, tags, campaigns, suppression list; **wire Neon + Drizzle repositories** replacing the JSON store; workspace isolation | Next |
-| 3 | Persistent research & evidence engine (safe fetcher, SSRF guard, evidence items with source/excerpt/confidence, staleness) | Planned |
+| 2 | Companies & prospects: Quick Add, Smart Paste, CRUD, CSV import, duplicates + merge, campaigns, suppression, provenance, custom fields, instruction hierarchy, Postgres (PGlite/Neon) persistence, workspace scoping | **Done** (verification checkpoint) |
+| 3 | Persistent research & evidence engine (safe fetcher, SSRF guard, evidence via `addFact`, staleness, research jobs/sources tables) | **Next** |
 | 4 | Personalisation + outreach generation (Gemini adapter, prompt versions, persistent AI cache/logs) | Planned |
 | 5 | Quality critic (deterministic checks first), approvals, experiments | Planned |
 | 6 | Email integration (Resend/Gmail, approval-gated), conversation capture, reply classification | Planned |
@@ -17,3 +17,9 @@
 - Instruction diff view (line-level) in version history.
 - Optional LLM-assisted conflict detection (kept advisory; deterministic checks stay authoritative).
 - Real auth (Phase 2/9) – Phase 1 is a single local user with no login.
+
+## Deferred from Phase 2 (known gaps)
+- Neon driver integration tests (need credentials); real authentication/authorisation and roles (interim Basic-auth gate only) → Phase 9.
+- Drag-and-drop reordering; AI-assisted extraction in Smart Paste (Phase 4); verifying individual facts from the UI (service exists: `setVerification`).
+- Import: row limit 5,000 / 5 MB; preview is synchronous (≈ tens of ms per row) – move to a background job for larger files.
+- Pagination is offset-based; switch to keyset for very large tables.

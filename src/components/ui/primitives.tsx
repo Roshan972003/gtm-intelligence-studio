@@ -83,6 +83,12 @@ export function DialogContent({ className, children, title, description, ...p }:
 }
 export const DialogClose = DialogPrimitive.Close;
 
+/** Label + control with a programmatic association (htmlFor/id). Children must be a single input/select/textarea element. */
+export function Field({ label, children, className, hint }: { label: React.ReactNode; children: React.ReactElement<{ id?: string }>; className?: string; hint?: React.ReactNode }) {
+  const id = React.useId();
+  return <div className={className}><Label htmlFor={id}>{label}</Label>{React.cloneElement(children, { id })}{hint}</div>;
+}
+
 export function Skeleton({ className }: { className?: string }) { return <div className={cn("skeleton h-4", className)} aria-hidden />; }
 
 export function EmptyState({ icon, title, children, action }: { icon: React.ReactNode; title: string; children?: React.ReactNode; action?: React.ReactNode }) {

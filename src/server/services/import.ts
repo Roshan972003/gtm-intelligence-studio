@@ -74,7 +74,8 @@ export async function createImportBatch(c: Ctx, i: { csvText: string; filename?:
       const sup = await activeSuppressionsFor(c.db, c, { email: pr.email as string, prospectId: matchProspectId, companyId: matchCompanyId, domain: pr.email ? emailDomain(pr.email as string) : (co.domain as string) });
       if (sup.length || pm?.suppressed.length) { out.push({ ...base, issues: [...issues, { severity: "error", message: `Blocked: this contact/domain is on the suppression list (${(sup[0]?.kind ?? pm?.suppressed[0])})` }], status: "blocked_suppressed", matchCompanyId, matchProspectId }); continue; }
     }
-    if (i.kind === "companies") {
+    const companyOnly = i.kind === "companies" || !v.hasProspect; // a combined row without a person behaves like a companies row
+    if (companyOnly) {
       if (cm?.definitive) {
         const [ex] = await c.db.select().from(companies).where(and(eq(companies.workspaceId, c.ws), eq(companies.id, cm.definitive.id)));
         const cmp = compare(ex as never, co, COMPANY_FIELDS);
@@ -83,7 +84,7 @@ export async function createImportBatch(c: Ctx, i: { csvText: string; filename?:
       } else if (cm?.similar.length) {
         status = "conflict"; issues.push({ severity: "warning", message: `Similar company name: "${cm.similar[0].name}" (different or unknown domain)`, conflict: { type: "possible_duplicate_company", entity: "company", existingId: cm.similar[0].id, existingName: cm.similar[0].name, diffs: [] } as ConflictInfo }); matchCompanyId = cm.similar[0].id;
       }
-    } else if (v.hasProspect) {
+    } else {
       if (pm?.definitive) {
         const [ex] = await c.db.select().from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, pm.definitive.id)));
         const cmp = compare(ex as never, pr, PROSPECT_FIELDS);
@@ -93,7 +94,7 @@ export async function createImportBatch(c: Ctx, i: { csvText: string; filename?:
         status = "conflict"; matchCompanyId = cm.similar[0].id;
         issues.push({ severity: "warning", message: `Company "${co.name}" is similar to existing "${cm.similar[0].name}"`, conflict: { type: "possible_duplicate_company", entity: "company", existingId: cm.similar[0].id, existingName: cm.similar[0].name, diffs: [] } as ConflictInfo });
       }
-    } else if (v.hasCompany && cm?.definitive) status = "unchanged"; // combined row with company only
+    }
     if (status === "conflict" && i.mode === "skip") resolution = "skip";
     out.push({ ...base, issues, status, resolution, matchCompanyId, matchProspectId });
   }
@@ -170,7 +171,7 @@ async function applyRow(tx: Q, c: Ctx, r: Row, kind: ImportKind): Promise<{ stat
 
   // 1. existing-record conflict + fill_empty → fill only empty fields
   if (r.status === "conflict" && res === "fill_empty") {
-    if (kind === "companies" && r.matchCompanyId) {
+    if (!hasProspect && r.matchCompanyId) {
       const [ex] = await tx.select().from(companies).where(eq(companies.id, r.matchCompanyId));
       const patch = Object.fromEntries(compare(ex as never, co, COMPANY_FIELDS).fills.filter((f) => f.field !== "name").map((f) => [f.field === "domain" ? "website" : f.field, f.incoming]));
       delete patch.domain;

@@ -115,6 +115,11 @@ export function validateRow(raw: string[], headers: string[], mapping: Mapping, 
   const campaigns = normalizeTags(get("campaign"));
 
   const hasProspect = !!(prospect.email || prospect.linkedinUrl);
+  // a "Notes"/"Tags" column in a combined file belongs to the person; on a company-only row it belongs to the company (never silently dropped)
+  if (!hasProspect && kind === "combined") {
+    if (prospect.notes && !company.notes) { company.notes = prospect.notes; delete prospect.notes; }
+    if (prospect.tags && !company.tags) { company.tags = prospect.tags; delete prospect.tags; }
+  }
   const hasCompany = !!company.name;
   if (!blank) {
     if (kind === "companies" && !hasCompany) err("company.name", "Company name is required");

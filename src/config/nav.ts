@@ -1,12 +1,13 @@
-import { BarChart3, Beaker, BotMessageSquare, Building2, Compass, FlaskConical, LayoutDashboard, MessagesSquare, PenLine, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
+import { Megaphone, BarChart3, Beaker, BotMessageSquare, Building2, Compass, FlaskConical, LayoutDashboard, MessagesSquare, PenLine, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
 
 export type NavStatus = "live" | "planned";
 export type NavItem = { href: string; label: string; icon: LucideIcon; status: NavStatus; phase: number; blurb: string };
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard, status: "live", phase: 1, blurb: "Workspace status and setup progress." },
-  { href: "/prospects", label: "Prospects", icon: Users, status: "planned", phase: 2, blurb: "Single and CSV prospect intake, duplicate detection, tags, status and history." },
-  { href: "/companies", label: "Companies", icon: Building2, status: "planned", phase: 2, blurb: "Company records that research and outreach attach to." },
+  { href: "/prospects", label: "Prospects", icon: Users, status: "live", phase: 2, blurb: "Prospect intelligence profiles, Quick Add, CSV import, duplicate detection, suppression." },
+  { href: "/companies", label: "Companies", icon: Building2, status: "live", phase: 2, blurb: "Company intelligence profiles that research and outreach attach to." },
+  { href: "/campaigns", label: "Campaigns", icon: Megaphone, status: "live", phase: 2, blurb: "Customer discovery initiatives with their own objectives, questions and instructions." },
   { href: "/research", label: "Research Studio", icon: Compass, status: "planned", phase: 3, blurb: "Persistent, evidence-backed public research with source URLs and confidence labels." },
   { href: "/outreach", label: "Outreach Studio", icon: PenLine, status: "planned", phase: 4, blurb: "Personalised email and LinkedIn drafts with rationale, variants and quality checks." },
   { href: "/conversations", label: "Conversations", icon: MessagesSquare, status: "planned", phase: 6, blurb: "Unified inbox, manual reply entry, classification and suppression." },

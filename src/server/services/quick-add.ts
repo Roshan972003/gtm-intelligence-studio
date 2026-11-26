@@ -6,6 +6,7 @@ import { createCompany, findCompanyMatches, getCompany, type CompanyMatches } fr
 import { createProspect, findProspectMatches, type ProspectMatches } from "./prospects";
 import { normalizeDomain } from "@/lib/crm/normalize";
 import { assignToCampaign } from "./campaigns";
+import { addFact } from "./provenance";
 
 const T = (n: number) => z.string().trim().max(n).optional();
 export const QuickAddSchema = z.object({
@@ -13,6 +14,8 @@ export const QuickAddSchema = z.object({
   companyName: T(200), website: T(2000), email: T(320), name: T(200), designation: T(200), linkedinUrl: T(500),
   /** raw pasted/free text – preserved verbatim as the source note */
   notes: T(50000), campaignId: z.string().uuid().optional(),
+  /** fields the user confirmed from Smart Paste (deterministic extraction) – recorded as provenance evidence */
+  extracted: z.array(z.object({ field: z.string().max(40), value: z.string().max(500), snippet: z.string().max(300), method: z.string().max(40) })).max(30).optional(),
   companyChoice: z.object({ mode: z.enum(["auto", "link", "new"]), companyId: z.string().uuid().optional() }).default({ mode: "auto" }),
 });
 export type QuickAddInput = z.input<typeof QuickAddSchema>;
@@ -59,6 +62,11 @@ export async function quickAdd(c: Ctx, raw: unknown): Promise<QuickAddResult> {
       }
       const p = await createProspect(c, { companyId, displayName: i.name || undefined, email: i.email || undefined, linkedinUrl: i.linkedinUrl || undefined, designation: i.designation || undefined, preferredChannel: i.channel, sourceNote: i.notes }, { origin: "user_provided", eventOrigin: "quick_add", sourceNote: i.notes }, tx);
       if (i.campaignId) await assignToCampaign(c, i.campaignId, { prospectIds: [p.id] }, tx);
+      for (const x of i.extracted ?? []) {
+        const [kind, field] = x.field.split(".") as ["prospect" | "company", string];
+        const target = kind === "company" ? companyId : p.id;
+        if (target && (kind === "company" || kind === "prospect") && field) await addFact(tx, c, kind, target, { field: field === "displayName" ? "displayName" : field, value: x.value, origin: "user_provided", sourceNote: `Extracted from pasted text (deterministic ${x.method}); confirmed by user`, evidenceExcerpt: x.snippet });
+      }
       return { status: "created", prospectId: p.id, companyId, companyCreated, linkedExistingCompany: linked } as QuickAddResult;
     });
   } catch (e) {

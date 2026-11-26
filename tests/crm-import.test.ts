@@ -72,6 +72,14 @@ describe("CSV import (end to end)", () => {
     const after = await getCompany(c, co.id);
     expect(after).toMatchObject({ name: "Acme", industry: "Existing industry", notes: "Fresh notes2" }); expect(after.tags).toEqual(["newtag"]);
   });
+  it("a combined row with only company data is compared against the existing company (conflict, fill-empty, never overwrite)", async () => {
+    const co = await createCompany(c, { name: "Acme", website: "acme.com", industry: "Kept" });
+    const r = await run(H + "Acme,acme.com,Different,,,,,,,,Brand new note\n", "combined", "review");
+    expect(counts(r.b)).toMatchObject({ conflicts: 1, unchanged: 0 });
+    const { rows } = await getImportBatch(c, r.b.id, { status: "conflict" });
+    await setRowResolutions(c, r.b.id, [rows[0].id], "fill_empty"); await r.commit();
+    expect(await getCompany(c, co.id)).toMatchObject({ industry: "Kept", notes: "Brand new note" });
+  });
   it("unresolved conflicts in review mode are skipped, not applied", async () => {
     await createCompany(c, { name: "Acme", website: "acme.com" });
     const r = await run(H + "Acme,acme.com,NewIndustry,,,,,,,,\n", "companies", "review");

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 – Phase 2: intelligence foundation (2026-11-26)
+### Added
+- PostgreSQL persistence: PGlite locally (credential-free, persistent) / Neon in production; SQL migrations; workspace-scoped services; production refuses local fallback; Phase 1 JSON instructions migrated safely (idempotent, never overwrites).
+- Companies and Prospects modules with 360 profiles (8/9 tabs), provenance badges, completeness + research-readiness, manual status with provenance, custom fields, tags, priority, archive/restore, guarded permanent delete.
+- Global Quick Add (+ command palette), Smart Paste (deterministic), duplicate & identity resolution (DB-unique aliases), potential-duplicate review and safe merge.
+- CSV import wizard (mapping, validation, conflict review, idempotent, per-row savepoints), sample template, filtered CSV exports (formula-injection safe), profile JSON export.
+- Campaigns (membership, objectives, questions, hypotheses), saved views, column visibility, bulk tag/campaign/archive, pagination/sorting/filters in SQL.
+- Suppression (email/prospect/domain/company), `contactEligibility` gate, audited lifting, activity timeline.
+- Instruction hierarchy with company/campaign/prospect scopes, Effective Instructions preview, `blocked` status with actionable reasons.
+- Overview dashboard with real persisted metrics; Settings: custom fields + suppression list.
+- Interim production access gate (`proxy.ts` Basic auth).
+### Changed
+- Specificity: global 1 < channel 2 < campaign 3 < company 4 < prospect 5 (Phase 1 had prospect 4).
+- Dates render in deterministic UTC (fixes hydration mismatches).
+- `master_instructions` table removed from the schema (draft/snapshots are jsonb).
+### Fixed during verification
+- Correlated subqueries lost table qualifiers (wrong people counts / suppression filters); invalid calendar dates accepted; first-run crash without `.data`; remounting form dropped focus; unassociated form labels; import tiles read wrong count keys; company-only rows in combined imports skipped conflict detection.
+
 ## 0.1.0 – Phase 1 (2026-11-26)
 ### Added
 - Next.js 16 / TypeScript strict / Tailwind 4 app with light + dark design system, collapsible sidebar, mobile drawer, ⌘K command palette (navigation).

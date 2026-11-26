@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { campaignProspects, companies, prospects, suppressionList } from "@/db/schema";
+import { companies, prospects } from "@/db/schema";
 import type { Ctx } from "../db/context";
 import type { Q } from "../db/client";
 import { ProspectInputSchema, MANUAL_STATUSES, ENGAGEMENT_LABELS, type Origin, type ProspectInput } from "@/lib/crm/types";

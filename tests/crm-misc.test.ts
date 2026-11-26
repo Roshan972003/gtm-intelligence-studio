@@ -5,7 +5,7 @@ import path from "node:path";
 import { ctxOf } from "./crm-helpers";
 import { createLocalDb, resolveDbMode, ConfigError } from "@/server/db/client";
 import { createCompany, listCompanies } from "@/server/services/companies";
-import { createProspect, listProspects } from "@/server/services/prospects";
+import { createProspect } from "@/server/services/prospects";
 import { exportCompaniesCsv, exportProspectsCsv, exportCampaignMembersCsv, exportProfileJson } from "@/server/services/export";
 import { quickAdd, quickAddLookup } from "@/server/services/quick-add";
 import { createCampaign } from "@/server/services/campaigns";
@@ -118,6 +118,11 @@ describe("persistence & deployment guards", () => {
     expect((await listCompanies(ctx2, parseCompanyQuery({}))).rows.map((r) => r.name)).toEqual(["Persisted"]);
     await expect(createCompany(ctx2, { name: "Dup", website: "persisted.com" })).rejects.toMatchObject({ code: "duplicate" });
     await (d2 as unknown as { $client: { close(): Promise<void> } }).$client.close();
+  });
+  it("starts from a clean checkout: creates missing parent directories for the local database", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "gtm-fresh-")); const nested = path.join(root, "a", "b", "pglite");
+    const d = await createLocalDb(nested); expect((await ensureWorkspace(d)).length).toBeGreaterThan(10);
+    await (d as unknown as { $client: { close(): Promise<void> } }).$client.close(); await rm(root, { recursive: true, force: true });
   });
   it("production mode refuses to fall back to local storage", () => {
     expect(() => resolveDbMode({ GTM_DEPLOYMENT: "production" } as never)).toThrow(ConfigError);

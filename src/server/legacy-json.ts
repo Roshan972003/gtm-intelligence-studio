@@ -10,7 +10,7 @@ export type LegacyRead = { status: "missing" } | { status: "corrupt"; hash: stri
 
 export async function readLegacy(file = legacyFile()): Promise<LegacyRead> {
   let raw: string;
-  try { raw = await fs.readFile(file, "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" }; throw e; }
+  try { raw = await fs.readFile(/*turbopackIgnore: true*/ file, "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" }; throw e; }
   const hash = createHash("sha256").update(raw).digest("hex");
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return { status: "corrupt", hash }; }

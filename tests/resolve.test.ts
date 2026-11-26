@@ -16,6 +16,21 @@ describe("scope applicability", () => {
     expect(blockApplies(b, { scopes: [], campaignId: "c2" })).toBe(false);
     expect(blockApplies(b, { scopes: [], campaignId: "c1" })).toBe(true);
   });
+  it("company/prospect blocks apply only to their own entity (no cross-entity leakage)", () => {
+    const a = blk({ scope: "company", scopeTarget: "co-A" }); const p = blk({ scope: "prospect", scopeTarget: "pr-1" });
+    expect(blockApplies(a, { scopes: [] })).toBe(false);
+    expect(blockApplies(a, { scopes: [], companyId: "co-B" })).toBe(false);
+    expect(blockApplies(a, { scopes: [], companyId: "co-A" })).toBe(true);
+    expect(blockApplies(p, { scopes: [], prospectId: "pr-2" })).toBe(false);
+    expect(blockApplies(p, { scopes: [], prospectId: "pr-1" })).toBe(true);
+    expect(blockApplies(blk({ scope: "campaign", scopeTarget: "c1" }), { scopes: [], campaignIds: ["c2", "c1"] })).toBe(true);
+    expect(blockApplies(blk({ scope: "campaign", scopeTarget: "c1" }), { scopes: [], campaignIds: ["c2"] })).toBe(false);
+  });
+  it("hierarchy order: company outranks campaign, prospect outranks company (preferred, equal priority)", () => {
+    const [g, ca, co, pr] = [blk({ title: "g" }), blk({ title: "ca", scope: "campaign", scopeTarget: "c" }), blk({ title: "co", scope: "company", scopeTarget: "x" }), blk({ title: "pr", scope: "prospect", scopeTarget: "p" })];
+    const r = resolveInstructions(snap([g, ca, co, pr]), { scopes: [], campaignIds: ["c"], companyId: "x", prospectId: "p" });
+    expect(r.included.map((d) => d.block.title)).toEqual(["pr", "co", "ca", "g"]);
+  });
   it("disabled blocks never apply", () => expect(blockApplies(blk({ enabled: false }), { scopes: [] })).toBe(false));
   it("specificity ordering", () => expect([specificity("prospect"), specificity("campaign"), specificity("email"), specificity("global")]).toEqual([5, 3, 2, 1]));
 });
