@@ -19,7 +19,6 @@ export const evidenceKindEnum = pgEnum("evidence_kind", ["verified_fact", "user_
 export const confidenceEnum = pgEnum("confidence", ["high", "medium", "low"]);
 export const channelEnum = pgEnum("channel", ["email", "linkedin", "other"]);
 export const replyClassEnum = pgEnum("reply_class", ["interested", "answered_discovery", "requested_info", "referred", "objection", "not_interested", "out_of_office", "unsubscribe", "bounce", "unclassified"]);
-export const messageStatusEnum = pgEnum("message_status", ["draft", "approved", "rejected", "sent", "dry_run"]);
 
 /* ---------- tenancy ---------- */
 export const users = pgTable("users", { id: id(), email: varchar("email", { length: 320 }).notNull().unique(), name: text("name"), ...stamps });
@@ -203,18 +202,61 @@ export const intelligenceItems = pgTable("intelligence_items", {
   promptVersion: text("prompt_version"), provider: text("provider"), model: text("model"), ...stamps,
 }, (t) => [index("ii_company").on(t.workspaceId, t.companyId, t.kind, t.status), index("ii_prospect").on(t.workspaceId, t.prospectId, t.kind)]);
 
-/* ---------- messages ---------- */
-export const generatedMessages = pgTable("generated_messages", {
-  id: id(), workspaceId: ws(), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), campaignId: uuid("campaign_id").references(() => campaigns.id),
-  channel: channelEnum("channel").notNull(), kind: text("kind").notNull(), strategy: text("strategy"), status: messageStatusEnum("status").notNull().default("draft"),
-  /** exact instruction version + influencing blocks (spec §5) */
-  instructionVersionId: text("instruction_version_id").references(() => instructionVersions.id), instructionContentHash: text("instruction_content_hash"), instructionBlockIds: text("instruction_block_ids").array(), promptVersionId: uuid("prompt_version_id").references(() => promptVersions.id),
-  rationale: jsonb("rationale"), ...stamps,
-}, (t) => [index("gm_prospect").on(t.prospectId)]);
-export const messageVariants = pgTable("message_variants", { id: id(), workspaceId: ws(), messageId: uuid("message_id").notNull().references(() => generatedMessages.id, { onDelete: "cascade" }), subject: text("subject"), body: text("body").notNull(), isRecommended: boolean("is_recommended").notNull().default(false), createdAt: ts("created_at") });
-export const qualityEvaluations = pgTable("quality_evaluations", { id: id(), workspaceId: ws(), variantId: uuid("variant_id").notNull().references(() => messageVariants.id, { onDelete: "cascade" }), score: numeric("score"), blocking: boolean("blocking").notNull().default(false), checks: jsonb("checks").notNull(), createdAt: ts("created_at") });
-export const approvals = pgTable("approvals", { id: id(), workspaceId: ws(), messageId: uuid("message_id").notNull().references(() => generatedMessages.id, { onDelete: "cascade" }), decision: text("decision").notNull(), decidedBy: uuid("decided_by").references(() => users.id), note: text("note"), decidedAt: ts("decided_at") });
-export const outreachEvents = pgTable("outreach_events", { id: id(), workspaceId: ws(), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), messageId: uuid("message_id").references(() => generatedMessages.id), channel: channelEnum("channel").notNull(), type: text("type").notNull(), dryRun: boolean("dry_run").notNull().default(true), occurredAt: ts("occurred_at") }, (t) => [index("oe_prospect").on(t.prospectId, t.occurredAt)]);
+/* ---------- outreach (Phase 4) ---------- */
+/** Explicitly configured sender identities. Nothing is ever auto-populated from other project data. */
+export const senderProfiles = pgTable("sender_profiles", {
+  id: id(), workspaceId: ws(), label: text("label").notNull(), name: text("name").notNull().default(""), email: text("email"), designation: text("designation"), organisation: text("organisation"), affiliation: text("affiliation"),
+  intro: text("intro"), signature: text("signature"), contactDetails: text("contact_details"), profileLinks: arr("profile_links"), approvedClaims: arr("approved_claims"), isDefault: boolean("is_default").notNull().default(false), archivedAt: timestamp("archived_at", { withTimezone: true }), ...stamps,
+}, (t) => [index("sp_ws").on(t.workspaceId)]);
+
+/** A persistent generation request (single prospect, or one per prospect in a bulk run). Progress is persisted; only ONE active item per prospect can exist (partial unique index). */
+export const generationJobs = pgTable("generation_jobs", {
+  id: id(), workspaceId: ws(), kind: text("kind").notNull().default("package"), status: text("status").notNull().default("queued"), stage: text("stage").notNull().default("queued"), campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  config: jsonb("config").notNull().default({}), estimate: jsonb("estimate").notNull().default({}), counters: jsonb("counters").notNull().default({}), errors: jsonb("errors").notNull().default([]),
+  cancelRequested: boolean("cancel_requested").notNull().default(false), heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }), attempt: integer("attempt").notNull().default(0), parentJobId: uuid("parent_job_id"), simulated: boolean("simulated").notNull().default(false),
+  startedAt: timestamp("started_at", { withTimezone: true }), finishedAt: timestamp("finished_at", { withTimezone: true }), ...stamps,
+}, (t) => [index("gj_ws_created").on(t.workspaceId, t.createdAt)]);
+export const generationJobItems = pgTable("generation_job_items", {
+  id: id(), workspaceId: ws(), jobId: uuid("job_id").notNull().references(() => generationJobs.id, { onDelete: "cascade" }), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("queued"), readiness: jsonb("readiness"), packageId: uuid("package_id"), error: text("error"), counters: jsonb("counters").notNull().default({}), attempt: integer("attempt").notNull().default(0), ...stamps,
+}, (t) => [index("gji_job").on(t.jobId), uniqueIndex("gji_one_active_per_prospect").on(t.workspaceId, t.prospectId).where(sql`${t.status} in ('queued','preparing','generating','evaluating','refining')`)]);
+
+/** One generation request's complete provenance: effective instruction snapshot, evidence snapshot, strategy, prompt/model. Immutable once written (counters aside). */
+export const outreachPackages = pgTable("outreach_packages", {
+  id: id(), workspaceId: ws(), jobId: uuid("job_id").references(() => generationJobs.id, { onDelete: "set null" }), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), companyId: uuid("company_id"), campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }), senderId: uuid("sender_id"),
+  assets: jsonb("assets").notNull().default([]), status: text("status").notNull().default("ready"), readiness: jsonb("readiness"), instructionRef: jsonb("instruction_ref"), instructionSnapshot: jsonb("instruction_snapshot"), temporaryInstructions: text("temporary_instructions"),
+  evidenceSnapshot: jsonb("evidence_snapshot"), contextVersion: text("context_version"), strategy: jsonb("strategy"), primaryQuestion: jsonb("primary_question"), config: jsonb("config").notNull().default({}), counters: jsonb("counters").notNull().default({}),
+  provider: text("provider"), model: text("model"), promptVersions: jsonb("prompt_versions").notNull().default({}), simulated: boolean("simulated").notNull().default(false), exploratory: boolean("exploratory").notNull().default(false), notes: jsonb("notes").notNull().default([]), createdAt: ts("created_at"),
+}, (t) => [index("op_prospect").on(t.workspaceId, t.prospectId, t.createdAt)]);
+
+/** A logical asset slot (e.g. "email variation 2"). Content lives in immutable versions; `current_version_id` is what the user is working on. */
+export const outreachDrafts = pgTable("outreach_drafts", {
+  id: id(), workspaceId: ws(), packageId: uuid("package_id").references(() => outreachPackages.id, { onDelete: "set null" }), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), companyId: uuid("company_id"), campaignId: uuid("campaign_id"), senderId: uuid("sender_id"),
+  channel: text("channel").notNull(), kind: text("kind").notNull(), slot: integer("slot").notNull().default(0), label: text("label"), conditional: boolean("conditional").notNull().default(false), isRecommended: boolean("is_recommended").notNull().default(false), preferred: boolean("preferred").notNull().default(false),
+  status: text("status").notNull().default("requires_review"), outreachState: text("outreach_state").notNull().default("none"), currentVersionId: uuid("current_version_id"), approvedVersionId: uuid("approved_version_id"), simulated: boolean("simulated").notNull().default(false), archivedAt: timestamp("archived_at", { withTimezone: true }), ...stamps,
+}, (t) => [index("od_prospect").on(t.workspaceId, t.prospectId, t.createdAt), index("od_package").on(t.packageId), index("od_status").on(t.workspaceId, t.status)]);
+/** Immutable. Edits, AI rewrites and refinements each create a NEW version; nothing here is ever updated in place. */
+export const outreachDraftVersions = pgTable("outreach_draft_versions", {
+  id: id(), workspaceId: ws(), draftId: uuid("draft_id").notNull().references(() => outreachDrafts.id, { onDelete: "cascade" }), number: integer("number").notNull(), source: text("source").notNull(), parentVersionId: uuid("parent_version_id"),
+  subject: text("subject"), body: text("body").notNull(), contentHash: text("content_hash").notNull(), strategy: text("strategy"), discoveryObjective: text("discovery_objective"), primaryQuestion: text("primary_question"), rationale: text("rationale"), weaknesses: jsonb("weaknesses").notNull().default([]), subjectOptions: jsonb("subject_options").notNull().default([]),
+  claims: jsonb("claims").notNull().default([]), evidenceIds: jsonb("evidence_ids").notNull().default([]), evaluation: jsonb("evaluation"), score: integer("score"), blocking: boolean("blocking").notNull().default(false), wordCount: integer("word_count").notNull().default(0), charCount: integer("char_count").notNull().default(0),
+  instructionRef: jsonb("instruction_ref"), instructionHash: text("instruction_hash"), promptVersion: text("prompt_version"), provider: text("provider"), model: text("model"), simulated: boolean("simulated").notNull().default(false), note: text("note"), createdBy: text("created_by").notNull().default("system"), createdAt: ts("created_at"),
+}, (t) => [uniqueIndex("odv_num").on(t.draftId, t.number), index("odv_draft").on(t.draftId)]);
+/** Approval is bound to an exact content hash + recipient + channel + evaluation context. Append-only; `invalidated_at` is set when it stops being valid. */
+export const outreachApprovals = pgTable("outreach_approvals", {
+  id: id(), workspaceId: ws(), draftId: uuid("draft_id").notNull().references(() => outreachDrafts.id, { onDelete: "cascade" }), versionId: uuid("version_id").notNull(), decision: text("decision").notNull(), contentHash: text("content_hash").notNull(), recipientKey: text("recipient_key").notNull(), channel: text("channel").notNull(), evalKey: text("eval_key").notNull(),
+  acceptedWarnings: jsonb("accepted_warnings").notNull().default([]), reason: text("reason"), decidedBy: text("decided_by").notNull().default("local-user"), decidedAt: ts("decided_at"), invalidatedAt: timestamp("invalidated_at", { withTimezone: true }), invalidatedReason: text("invalidated_reason"),
+}, (t) => [index("oa_draft").on(t.draftId, t.decidedAt)]);
+/** Manual outreach log (Phase 4: copied / manually reported sent). Prepared for Phase 6 reply capture: provider_accepted / delivered are deliberately not produced here. */
+export const outreachEvents = pgTable("outreach_events", {
+  id: id(), workspaceId: ws(), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), draftId: uuid("draft_id").references(() => outreachDrafts.id, { onDelete: "set null" }), versionId: uuid("version_id"), channel: text("channel").notNull(), type: text("type").notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(), senderId: uuid("sender_id"), subject: text("subject"), content: text("content"), contentHash: text("content_hash"), editedAfterApproval: boolean("edited_after_approval").notNull().default(false), notes: text("notes"), actor: text("actor").notNull().default("local-user"), createdAt: ts("created_at"),
+}, (t) => [index("oe_prospect").on(t.workspaceId, t.prospectId, t.occurredAt)]);
+/** Prospect-specific writing copilot conversation. Proposals are never applied silently: `applied_version_id` is set only by an explicit Apply. */
+export const copilotMessages = pgTable("copilot_messages", {
+  id: id(), workspaceId: ws(), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), draftId: uuid("draft_id").references(() => outreachDrafts.id, { onDelete: "set null" }), role: text("role").notNull(), content: text("content").notNull(),
+  proposal: jsonb("proposal"), proposalStatus: text("proposal_status"), appliedVersionId: uuid("applied_version_id"), simulated: boolean("simulated").notNull().default(false), createdAt: ts("created_at"),
+}, (t) => [index("cmsg_prospect").on(t.workspaceId, t.prospectId, t.createdAt)]);
 
 /* ---------- conversations & discovery ---------- */
 export const conversations = pgTable("conversations", { id: id(), workspaceId: ws(), prospectId: uuid("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }), channel: channelEnum("channel").notNull(), status: text("status").notNull().default("open"), ...stamps });

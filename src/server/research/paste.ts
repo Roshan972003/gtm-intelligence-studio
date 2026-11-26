@@ -68,7 +68,7 @@ export async function previewPaste(c: Ctx, raw: unknown, o: { provider?: AiProvi
  * Apply confirmed items. The client's claims are NOT trusted: each one is re-verified against the stored pasted text, the original text is preserved as a
  * user-supplied source, findings start unverified, and singleton facts are written in RESEARCH mode (never supersede user-provided or verified values).
  */
-export async function applyPaste(c: Ctx, raw: unknown, itemsRaw: unknown, o: { provider?: AiProvider } = {}): Promise<{ stored: number; skipped: number; sourceId: string }> {
+export async function applyPaste(c: Ctx, raw: unknown, itemsRaw: unknown, o: { provider?: AiProvider } = {}): Promise<{ stored: number; skipped: number; sourceId: string; individual: number; company: number }> {
   const i = PasteInputSchema.parse(raw); const items = z.array(ItemSchema).max(40).parse(itemsRaw);
   const { co, pr, srcMap, job } = await ctxFor(c, i.companyId, i.prospectId, i.text);
   let provider: AiProvider | null; try { provider = o.provider ?? (await getAiProvider(c)); } catch { provider = null; }
@@ -77,17 +77,17 @@ export async function applyPaste(c: Ctx, raw: unknown, itemsRaw: unknown, o: { p
     const source = await addPastedSource(c, co.id, { text: i.text, kind: i.hint }, tx);
     const sc = srcMap.get("paste")!; sc.id = source.id; sc.text = source.text; const map = new Map([[source.id, sc]]);
     const verified = verifyClaims(items.map((x) => ({ ...asClaim(x as PasteItem), sourceId: source.id })), map, job);
-    let stored = 0; let skipped = 0;
+    let stored = 0; let skipped = 0; let individual = 0;
     for (const v of verified) {
       if (v.status === "rejected") { skipped++; continue; }
       const x = v.claim;
       await tx.insert(researchFindings).values({ workspaceId: c.ws, jobId: null, companyId: co.id, prospectId: x.scope === "prospect" ? pr?.id ?? null : null, sourceId: source.id, scope: x.scope, area: areaOf(x.category), category: x.category, findingType: "pasted", claim: x.claim, excerpt: x.excerpt.slice(0, 700), evidenceClass: "user_supplied", confidence: v.confidence, relevance: 60, status: v.status, reasons: v.reasons, promptVersion: PROMPT_VERSIONS.paste, provider: provider?.id ?? "none", model: provider?.defaultModel ?? null, simulated, field: (CATEGORY_FIELD as Record<string, string | undefined>)[x.category] ?? null });
-      stored++;
+      stored++; if (x.scope === "prospect" && pr) individual++;
       const field = (CATEGORY_FIELD as Record<string, string | undefined>)[x.category];
       if (field && !simulated && v.status === "accepted") { const target = x.scope === "prospect" ? (pr ? { t: "prospect" as const, id: pr.id } : null) : { t: "company" as const, id: co.id }; if (target) await addFact(tx, c, target.t, target.id, { field, value: x.claim, origin: "user_provided", sourceNote: "Pasted text (user-supplied, unverified)", evidenceExcerpt: x.excerpt, confidence: v.confidence }, "research"); }
     }
     await logEvent(tx, c, { entityType: "company", entityId: co.id, companyId: co.id, type: "paste.applied", summary: `Pasted evidence applied (${stored} finding(s))`, origin: "smart_paste", meta: { stored, skipped, simulated } });
-    return { stored, skipped, sourceId: source.id };
+    return { stored, skipped, sourceId: source.id, individual, company: stored - individual };
   });
   await markConflicts(c, co.id, simulated);          // contradicting pasted/researched claims are grouped for review, never auto-resolved
   return result;

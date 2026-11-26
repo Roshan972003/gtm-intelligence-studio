@@ -19,7 +19,7 @@ export function PastePanel({ companyId, prospectId, hint }: { companyId: string;
     const items: PasteItem[] = prev.items.filter((_, i) => sel.has(i)).map((x) => ({ scope: x.scope, category: x.category, claim: x.claim, excerpt: x.excerpt, confidence: x.confidence }));
     const r = await pasteApplyAction(input(), items); setBusy(null);
     if (!r.ok) { setErr(r.error); return; }
-    setDone(`Stored ${r.data.stored} finding(s) as user-supplied and unverified${r.data.skipped ? `; ${r.data.skipped} failed re-verification and were skipped` : ""}. The original text is saved as a source.`); setPrev(null); setText(""); router.refresh();
+    setDone(`Stored ${r.data.stored} finding(s) as user-supplied and unverified (${r.data.individual} individual-level, ${r.data.company} company-level${r.data.individual === 0 && hint === "prospect" ? " – nothing named this person, so no individual evidence was created" : ""})${r.data.skipped ? `; ${r.data.skipped} failed re-verification and were skipped` : ""}. The original text is saved as a source.`); setPrev(null); setText(""); router.refresh();
   };
   return (
     <Card className="space-y-3 p-4">

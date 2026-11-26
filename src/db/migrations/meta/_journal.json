@@ -29,6 +29,20 @@
       "when": 1795677545261,
       "tag": "0003_source_links",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795679339580,
+      "tag": "0004_drop_phase1_message_stubs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795679849520,
+      "tag": "0005_outreach_studio",
+      "breakpoints": true
     }
   ]
 }

@@ -63,7 +63,7 @@ export type Effective = {
  * campaign(s) the prospect/company belongs to → company → prospect. Prospects inherit their company's instructions and campaigns.
  * Entity instructions are looked up by id, so company A's instructions can never leak into company B.
  */
-export async function resolveEffective(c: Ctx, o: { companyId?: string | null; prospectId?: string | null; campaignId?: string | null; scopes: Scope[] }): Promise<Effective> {
+export async function resolveEffective(c: Ctx, o: { companyId?: string | null; prospectId?: string | null; campaignId?: string | null; scopes: Scope[]; /** extra one-off blocks (e.g. temporary generation instructions) – never persisted */ extraBlocks?: ExtraBlock[]; /** EXPLICIT draft-testing: resolve against the unpublished draft instead of the published version. Result has `published: null`. */ useDraft?: boolean }): Promise<Effective> {
   let companyId = o.companyId ?? null; const campaignIds = new Set<string>(o.campaignId ? [o.campaignId] : []);
   if (o.prospectId) {
     const [p] = await c.db.select({ companyId: prospects.companyId }).from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, o.prospectId)));
@@ -87,8 +87,9 @@ export async function resolveEffective(c: Ctx, o: { companyId?: string | null; p
   if (pr) await load("prospect", [pr.id], "prospect", () => `prospect: ${pr.name ?? "this prospect"}`);
 
   const state = await readState(c);
-  const v = latestVersion(state);
+  const v = o.useDraft ? undefined : latestVersion(state);
+  extra.push(...(o.extraBlocks ?? []));
   const ctx: ResolutionContext = { scopes: o.scopes, campaignIds: camps.map((x) => x.id), companyId: co?.id, prospectId: pr?.id };
-  const resolution = resolveInstructions(v?.snapshot ?? emptySnapshot(), ctx, extra);
+  const resolution = resolveInstructions(o.useDraft ? state.draft : v?.snapshot ?? emptySnapshot(), ctx, extra);
   return { resolution, published: v ? { id: v.id, number: v.number, contentHash: v.contentHash, publishedAt: v.publishedAt } : null, context: ctx, ref: v ? buildInstructionRef(v, resolution) : null, inherited: { campaigns: camps, company: co } };
 }
