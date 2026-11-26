@@ -1,0 +1,33 @@
+# GTM Intelligence Studio – Project Specification (persistent)
+
+A customer-discovery and market-validation platform for an agentic-AI marketing product. **Not** a bulk cold-email tool.
+Name is temporary and configurable (`NEXT_PUBLIC_APP_NAME`).
+
+## Principles (invariants – never relax without an ADR)
+1. Quality over quantity; hyper-personalisation over templates; conversations over vanity metrics.
+2. Evidence over assumption. Never fabricate company info, contacts, achievements, pain points, responses or product capabilities.
+3. Every claim is labelled: **verified fact · user-provided · AI hypothesis · unknown**.
+4. Human approval before any external communication. `DRY_RUN=true` by default. No send code exists until Phase 6 and then only behind approval + config.
+5. Persistent intelligence: store research, reuse it, refresh only when stale or asked.
+6. External web content is untrusted data (prompt-injection, SSRF, unsafe URLs). No scraping of private profiles.
+7. Mandatory system rules (`src/lib/instructions/system-rules.ts`) cannot be overridden by user instructions.
+8. Metrics always show sample size and definition; small samples are never presented as statistically reliable; synthetic demo data is always labelled.
+9. AI never invents data absent from the DB; DB access from AI is read-only and authorised.
+10. Every generated message records the exact instruction version (+ block ids) used.
+
+## Modules (nav order)
+Overview · Prospects · Companies · Research Studio · Outreach Studio · Conversations · Customer Discovery · GTM Analytics · AI Intelligence Chat · Experiments · Master Instructions · Settings.
+Status of each lives in `src/config/nav.ts` (`live` | `planned`) and `docs/ROADMAP.md`. Unfinished modules show an honest "Not implemented" placeholder – never fake functionality.
+
+## Master Instructions (Phase 1 – implemented)
+- Structured fields (business context, ICP, outreach, discovery) – catalogue in `src/lib/instructions/fields.ts`; all start empty.
+- Unlimited custom blocks: title, description, category, scope, priority 1–5, enabled, mandatory/preferred, created/modified.
+- Resolution: system rules → mandatory > preferred → specificity (prospect › campaign › channel/task › global) → priority → manual order. Mandatory-vs-mandatory contradictions are never auto-dropped.
+- Conflict detection is deterministic and heuristic (see ADR-0003).
+- Autosaved draft + immutable published versions + restore-to-draft; import (plain text / JSON), export (JSON / Markdown), search, effective preview, mock-provider playground.
+
+## Technology
+Next.js 16 App Router · TypeScript strict · Tailwind 4 · shadcn-style primitives (Radix) · Lucide · Drizzle ORM + Neon Postgres (schema ready, not yet wired) · Zod · Recharts (Phase 8) · Vitest + Playwright. AI: provider interface + mock now; Gemini first real adapter; Claude/OpenAI later.
+
+## Out of scope until their phase
+Sending, scraping/research, prospect CRUD, analytics, AI chat – see ROADMAP.

@@ -1,26 +1,77 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: oklch(0.985 0.002 95);
+  --foreground: oklch(0.21 0.01 260);
+  --surface: oklch(1 0 0);
+  --subtle: oklch(0.965 0.003 95);
+  --muted-foreground: oklch(0.5 0.01 260);
+  --border: oklch(0.91 0.004 95);
+  --border-strong: oklch(0.84 0.006 95);
+  --primary: oklch(0.43 0.09 185);
+  --primary-foreground: oklch(0.99 0 0);
+  --primary-soft: oklch(0.95 0.03 185);
+  --success: oklch(0.5 0.12 150);
+  --success-soft: oklch(0.95 0.04 150);
+  --warning: oklch(0.55 0.12 70);
+  --warning-soft: oklch(0.96 0.05 85);
+  --danger: oklch(0.52 0.19 25);
+  --danger-soft: oklch(0.96 0.03 25);
+  --ring: oklch(0.43 0.09 185 / 0.45);
+  --radius: 0.5rem;
+}
+.dark {
+  --background: oklch(0.17 0.005 260);
+  --foreground: oklch(0.95 0.005 95);
+  --surface: oklch(0.2 0.006 260);
+  --subtle: oklch(0.235 0.006 260);
+  --muted-foreground: oklch(0.68 0.01 260);
+  --border: oklch(0.29 0.008 260);
+  --border-strong: oklch(0.37 0.01 260);
+  --primary: oklch(0.75 0.11 185);
+  --primary-foreground: oklch(0.18 0.02 185);
+  --primary-soft: oklch(0.27 0.04 185);
+  --success: oklch(0.74 0.13 150);
+  --success-soft: oklch(0.27 0.05 150);
+  --warning: oklch(0.8 0.12 85);
+  --warning-soft: oklch(0.29 0.05 85);
+  --danger: oklch(0.72 0.17 25);
+  --danger-soft: oklch(0.28 0.06 25);
+  --ring: oklch(0.75 0.11 185 / 0.5);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-muted: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius-md: var(--radius);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+* { border-color: var(--border); }
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+::selection { background: var(--primary-soft); }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton { background: linear-gradient(90deg, var(--subtle) 25%, var(--border) 50%, var(--subtle) 75%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; border-radius: 6px; }

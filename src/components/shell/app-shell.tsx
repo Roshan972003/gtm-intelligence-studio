@@ -1,0 +1,81 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Menu, PanelLeftClose, PanelLeftOpen, Search, ShieldCheck } from "lucide-react";
+import { NAV } from "@/config/nav";
+import { Badge, Button } from "@/components/ui/primitives";
+import { ThemeToggle } from "./theme";
+import { CommandPalette } from "./command-palette";
+import { cn } from "@/lib/utils";
+
+const KEY = "gtm.sidebar.collapsed";
+function useCollapsed(): [boolean, (v: boolean) => void] {
+  const subscribe = (cb: () => void) => { window.addEventListener("gtm-sidebar", cb); return () => window.removeEventListener("gtm-sidebar", cb); };
+  const v = useSyncExternalStore(subscribe, () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } }, () => false);
+  return [v, (n) => { try { localStorage.setItem(KEY, n ? "1" : "0"); } catch {} window.dispatchEvent(new Event("gtm-sidebar")); }];
+}
+
+export function AppShell({ brandName, dryRun, children }: { brandName: string; dryRun: boolean; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useCollapsed();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((o) => !o); } };
+    window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
+  }, []);
+  const [prev, setPrev] = useState(pathname);
+  if (prev !== pathname) { setPrev(pathname); setMobileOpen(false); }
+  const current = NAV.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)));
+
+  const nav = (
+    <nav aria-label="Primary" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
+      {NAV.map((n) => {
+        const active = n === current;
+        return (
+          <Link key={n.href} href={n.href} title={collapsed ? n.label : undefined} aria-current={active ? "page" : undefined}
+            className={cn("group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors", active ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-subtle hover:text-foreground", collapsed && "lg:justify-center lg:px-0")}>
+            <n.icon className="h-4 w-4 shrink-0" />
+            <span className={cn("flex-1 truncate", collapsed && "lg:hidden")}>{n.label}</span>
+            {n.status === "planned" && <span className={cn("rounded bg-subtle px-1 text-[10px] text-muted", collapsed && "lg:hidden")}>P{n.phase}</span>}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  return (
+    <div className="flex min-h-dvh">
+      {mobileOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden />}
+      <aside className={cn("fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-border bg-surface transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:transition-[width]", mobileOpen ? "translate-x-0" : "-translate-x-full", collapsed && "lg:w-[52px]")}>
+        <div className={cn("flex h-12 items-center gap-2 border-b border-border px-3", collapsed && "lg:justify-center lg:px-0")}>
+          <div className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary text-[11px] font-bold text-primary-fg" aria-hidden>{brandName.charAt(0)}</div>
+          <span className={cn("truncate text-[13px] font-semibold", collapsed && "lg:hidden")}>{brandName}</span>
+        </div>
+        {nav}
+        <div className="border-t border-border p-2">
+          <Button variant="ghost" size="sm" className={cn("hidden w-full justify-start lg:flex", collapsed && "lg:justify-center")} onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" /><span>Collapse</span></>}
+          </Button>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:px-5">
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu className="h-4 w-4" /></Button>
+          <h1 className="truncate text-[13px] font-medium">{current?.label ?? "Not found"}</h1>
+          <div className="ml-auto flex items-center gap-2">
+            <Badge tone={dryRun ? "success" : "warning"} title="No messages are ever sent in Phase 1"><ShieldCheck className="h-3 w-3" />{dryRun ? "DRY_RUN on" : "DRY_RUN off"}</Badge>
+            <button onClick={() => setPaletteOpen(true)} className="hidden h-7 cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-2 text-xs text-muted hover:bg-subtle sm:flex" aria-label="Open command palette">
+              <Search className="h-3.5 w-3.5" />Search<kbd className="rounded bg-subtle px-1 font-mono text-[10px]">⌘K</kbd>
+            </button>
+            <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Search" onClick={() => setPaletteOpen(true)}><Search className="h-4 w-4" /></Button>
+            <ThemeToggle />
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+    </div>
+  );
+}
