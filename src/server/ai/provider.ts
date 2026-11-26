@@ -3,6 +3,7 @@ import { aiRequestLogs, apiCache, workspaceSettings } from "@/db/schema";
 import { AiError, type AiProvider, type ProviderHealth } from "@/lib/ai/provider";
 import { GeminiProvider } from "@/lib/ai/gemini";
 import { MockProvider } from "@/lib/ai/mock";
+import "@/lib/research/mock-behaviours"; // registers the (simulated) research agents on the mock provider
 import type { AiStore } from "@/lib/ai/run";
 import type { Ctx } from "../db/context";
 
