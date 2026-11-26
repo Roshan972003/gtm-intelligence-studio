@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 – Phase 3: research & personalisation intelligence (2026-11-26)
+### Added
+- Gemini provider (structured JSON, header-auth, bounded retries, error classification, token usage, optional pricing, model discovery/health test) beside the mock provider; persistent AI cache + request log; prompt-version-aware cache keys.
+- SSRF-hardened fetcher (public IPs only, DNS pinning, per-hop redirect validation, size/decompression/timeouts, robots.txt, per-domain/global limits) with controlled fixture mode.
+- Deterministic research planner, Quick/Deep/Custom/Refresh modes, persistent resumable jobs (queued → … → completed/partial/failed/cancelled/cache_hit), cancel/retry, worker endpoint, stale-job recovery, duplicate-run prevention.
+- Evidence store (sources with versions, findings with excerpts, verification state, conflicts), deterministic claim verification, hypotheses / ranked personalisation opportunities / neutral discovery questions, research-quality heuristic.
+- Research Studio, run detail, source library, Company 360 Research tab, Prospect 360 Intelligence tab, AI-assisted Smart Paste (review → apply), fact verification & conflict resolution UI, Quick Add "Save & research", provider/research settings, overview research metrics.
+### Changed
+- `addFact` gained a research mode (never supersedes user-provided or verified values). `formatDate`, email extraction hardened. Phase 1 `research_*`/`evidence_items` stub tables replaced.
+### Fixed during verification
+- Quadratic email regex in Smart Paste; reused homepage lost link discovery; deeper runs were wrongly "nothing new"; reused pages were re-fetched before discovery; import tiles etc. (see Phase 2).
+
 ## 0.2.0 – Phase 2: intelligence foundation (2026-11-26)
 ### Added
 - PostgreSQL persistence: PGlite locally (credential-free, persistent) / Neon in production; SQL migrations; workspace-scoped services; production refuses local fallback; Phase 1 JSON instructions migrated safely (idempotent, never overwrites).

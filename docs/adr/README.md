@@ -7,3 +7,5 @@
 - [0006 – Persistence: one Postgres schema, PGlite locally, Neon in production](0006-persistence.md)
 - [0007 – Instruction hierarchy with real context](0007-instruction-hierarchy.md)
 - [0008 – Identity, provenance, suppression, merging](0008-identity-provenance-suppression.md)
+- [0009 – Evidence-driven research engine](0009-research-engine.md)
+- [0010 – Hardened website fetcher](0010-safe-fetcher.md)

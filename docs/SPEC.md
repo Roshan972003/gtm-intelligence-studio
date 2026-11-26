@@ -34,6 +34,9 @@ Status of each lives in `src/config/nav.ts` (`live` | `planned`) and `docs/ROADM
 - **Campaigns** (many-to-many membership; objectives, discovery questions, hypotheses; no sequences), **custom fields** (8 types), **saved views**, bulk actions, filtered CSV export (formula-injection safe), archive/restore, audited **suppression**, activity timeline.
 - **Instruction hierarchy** over real context (ADR-0007) with Effective Instructions preview on Company 360, Prospect 360 and Campaign.
 
+## Research & personalisation intelligence (Phase 3 – implemented)
+Evidence before inference; public first-party sources only; external text is untrusted data. Quick / Deep / Custom / Refresh modes with a no-network scope preview; deterministic planner; SSRF-hardened fetcher; one extraction + one analysis call; deterministic claim verification; manual verify/reject/conflict resolution; hypotheses (hedged, ≤ medium), ranked personalisation opportunities and neutral discovery questions with cited evidence; honest Phase-4 readiness (company-only personalisation is allowed, never invented individual context); Gemini provider + mock (simulated, never blended). See ADR-0009/0010 and docs/RESEARCH.md.
+
 ## Technology
 Next.js 16 App Router · TypeScript strict · Tailwind 4 · shadcn-style primitives (Radix) · Lucide · Drizzle ORM + PostgreSQL (Neon in production, PGlite locally – ADR-0006) · Zod · Recharts (Phase 8) · Vitest + Playwright. AI: provider interface + mock now; Gemini first real adapter; Claude/OpenAI later.
 

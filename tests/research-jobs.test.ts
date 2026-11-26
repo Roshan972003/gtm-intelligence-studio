@@ -60,6 +60,12 @@ describe("research job lifecycle (fixtures + mock provider, real Postgres)", () 
     await addPastedSource(c, co.id, { text: "Acme Fixture is also exploring AI automation for its marketing workflows this year.", kind: "company" });
     expect((await createJob(c, { companyId: co.id, mode: "quick" })).cached).toBe(false);
   });
+  it("changing the published instructions invalidates the cached result (instruction context is part of the cache key)", async () => {
+    const co = await acme(); await run({ companyId: co.id, mode: "quick" });
+    expect((await createJob(c, { companyId: co.id, mode: "quick" })).cached).toBe(true);                       // nothing changed ⇒ cache hit (and the active-run slot is free)
+    await mutate(c, (st) => { const r = saveDraft(st, snap([blk({ title: "Research focus", description: "Prefer marketing operations topics.", scope: "research" })]), st.revision); if (!r.ok) throw new Error(); const p = publish(r.state, "v1"); if ("error" in p) throw new Error(p.error); return { state: p.state, result: 0 }; });
+    const after = await createJob(c, { companyId: co.id, mode: "quick" }); expect(after.cached).toBe(false); expect((after.job.instructionRef as { versionNumber: number }).versionNumber).toBe(1);
+  });
   it("enforces page and fetch-attempt budgets; deep research can use more pages", async () => {
     const co = await acme(); await saveResearchSettings(c, { quickMaxPages: 2, maxFetchAttempts: 2 });
     const q = await run({ companyId: co.id, mode: "quick" }); expect(q.deps.calls.length).toBeLessThanOrEqual(2); expect(counters(q.job).fetchAttempts).toBeLessThanOrEqual(2);
@@ -68,6 +74,18 @@ describe("research job lifecycle (fixtures + mock provider, real Postgres)", () 
     await saveResearchSettings(c, { deepMaxPages: 10, maxFetchAttempts: 12 });
     const deep = await run({ companyId: co.id, mode: "deep" }); expect(deep.deps.calls.length).toBeGreaterThan(2); expect(deep.deps.calls.length).toBeLessThanOrEqual(10);
     await expect(saveResearchSettings(c, { quickMaxPages: 999 })).rejects.toThrow();        // bounds hold
+  });
+  it("the fetch-attempt budget stops fetching even when the page budget would allow more", async () => {
+    const co = await acme(); await saveResearchSettings(c, { quickMaxPages: 3, maxFetchAttempts: 1 });
+    const q = await run({ companyId: co.id, mode: "quick" }); expect(q.deps.calls).toHaveLength(1); expect(counters(q.job).fetchAttempts).toBe(1);
+    const rows = await db.select().from(jobSources).where(eq(jobSources.jobId, q.job.id)); expect(rows.filter((r) => r.status === "ok")).toHaveLength(1);
+  });
+  it("a SIMULATED provider's findings are never mirrored into the real provenance store, even for single-valued fields", async () => {
+    const co = await acme(); const base = scripted({ "research.extract": (req) => { const d = JSON.parse(req.user) as { sources: { id: string; url: string }[] }; const s = d.sources.find((x) => x.url.includes("about")) ?? d.sources[0]; return { claims: [{ sourceId: s.id, scope: "company", category: "industry", claim: "Acme Fixture builds marketing analytics software for retail brands", excerpt: "Acme Fixture was founded in 2015 and builds marketing analytics software for retail brands.", confidence: "high", relevance: 80 }] }; }, "research.analyse": () => ({ hypotheses: [], opportunities: [], questions: [], avoidTopics: [] }) });
+    const sim = { ...base, simulated: true }; const { job } = await run({ companyId: co.id, mode: "quick" }, mockDeps(c, undefined, sim));
+    expect(job.simulated).toBe(true); expect((await findings(job.id)).some((f) => f.status === "accepted" && f.field === "industry")).toBe(true);
+    const { listFacts } = await import("@/server/services/provenance"); expect((await listFacts(c, "company", co.id)).filter((f) => f.field === "industry")).toHaveLength(0);
+    const real = await createCompany(c, { name: "Acme Fixture Real", website: "https://www.other-fixture.test" }).catch(() => null); void real;
   });
   it("a failed source does not invalidate the others: partial completion with recorded errors", async () => {
     const co = await createCompany(c, { name: "Partial Fixture", website: "https://partial-fixture.test" });

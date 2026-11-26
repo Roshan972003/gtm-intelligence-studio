@@ -1,0 +1,10 @@
+# Research engine – operations guide
+## Execution
+- **Local / long-lived Node server (`npm run dev`, `next start`):** starting research creates a job row and runs it **in-process** (`startJobInProcess`). Stages and counters are persisted after every step, so the UI shows real state and a killed process resumes: queued jobs are picked up by the worker route, stalled ones are recovered (`recoverStaleJobs`). *Verified:* lifecycle, cancel, resume-after-interruption, concurrent-claim (`FOR UPDATE SKIP LOCKED`) and stale recovery are covered by tests; the in-process runner is exercised by the Playwright journeys.
+- **Serverless (Vercel):** do **not** rely on the in-process runner. Set `RESEARCH_EXECUTION=worker` (jobs stay `queued`) and invoke `POST /api/research/worker` (header `Authorization: Bearer $RESEARCH_WORKER_TOKEN`) from a scheduler, e.g. Vercel Cron every minute. Each call runs time-boxed slices (`?budgetMs=45000`, max 240000) that resume from persisted state. The endpoint is disabled (503) unless `RESEARCH_WORKER_TOKEN` is set. **Not verified on a real serverless host** – the handler is tested by direct invocation only; durable background execution on Vercel is not claimed.
+## Cost & budgets
+Defaults (Settings → Research): quick 3 pages, deep 10, 12 fetch attempts, 5 redirects, 2 concurrent per domain, 15,000 chars per source, 2 AI calls. The scope preview shows upper bounds only; cost is shown only if `GEMINI_PRICE_INPUT_PER_M`/`GEMINI_PRICE_OUTPUT_PER_M` are set, otherwise "unknown".
+## Privacy
+Sent to the AI provider: company name + domain; prospect name + title only if a name is confirmed; page text of this company's sources; your resolved instruction text. **Not sent:** email addresses, phone numbers, notes, other customers' records.
+## Settings changes
+Provider/model and research budgets: saved in the DB, effective for the next run. `GEMINI_API_KEY`, `GEMINI_MODEL` default, pricing and fetch concurrency limits: environment/process level, **restart required**.

@@ -4,8 +4,8 @@
 |---|---|---|
 | 1 | App foundation, design system, shell, Overview, Master Instructions Studio, DB schema/migration, AI provider + mock, tests | **Done** (verification checkpoint) |
 | 2 | Companies & prospects: Quick Add, Smart Paste, CRUD, CSV import, duplicates + merge, campaigns, suppression, provenance, custom fields, instruction hierarchy, Postgres (PGlite/Neon) persistence, workspace scoping | **Done** (verification checkpoint) |
-| 3 | Persistent research & evidence engine (safe fetcher, SSRF guard, evidence via `addFact`, staleness, research jobs/sources tables) | **Next** |
-| 4 | Personalisation + outreach generation (Gemini adapter, prompt versions, persistent AI cache/logs) | Planned |
+| 3 | Research & evidence engine: Gemini provider, hardened fetcher, planner, extraction + verification, jobs, hypotheses & personalisation intelligence, Research Studio, Smart Paste AI | **Done** (verification checkpoint; live Gemini validation not executed) |
+| 4 | Outreach generation consuming Phase 3 intelligence (angles/questions → drafts), instruction-versioned message records, quality critic hooks | **Next** |
 | 5 | Quality critic (deterministic checks first), approvals, experiments | Planned |
 | 6 | Email integration (Resend/Gmail, approval-gated), conversation capture, reply classification | Planned |
 | 7 | Customer discovery intelligence (evidence-linked findings, hypotheses) | Planned |
@@ -23,3 +23,9 @@
 - Drag-and-drop reordering; AI-assisted extraction in Smart Paste (Phase 4); verifying individual facts from the UI (service exists: `setVerification`).
 - Import: row limit 5,000 / 5 MB; preview is synchronous (≈ tens of ms per row) – move to a background job for larger files.
 - Pagination is offset-based; switch to keyset for very large tables.
+
+## Deferred from Phase 3
+- Live Gemini validation (no credentials in the build environment) – run the checklist in docs/RESEARCH.md when a key is configured.
+- Search-provider discovery wiring (interface + Brave adapter exist); JS-rendered pages; sitemap-based discovery; PDF sources.
+- Production worker on a real serverless host; per-source rate limiting across multiple server instances (limiters are per process).
+- Entity-level (not only lexical) claim alignment; multilingual sources.

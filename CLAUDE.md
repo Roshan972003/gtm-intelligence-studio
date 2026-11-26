@@ -3,12 +3,19 @@ Customer-discovery platform (not a cold-email blaster). Spec `docs/SPEC.md` · R
 **Next.js 16 has breaking changes – read `node_modules/next/dist/docs/` before using unfamiliar APIs.**
 
 ## Status
-Phases 1–2 complete. Live: Overview, Prospects, Companies, Campaigns, Import, Duplicates, Master Instructions, Settings. Next: **Phase 3** (research & evidence engine). Everything else is an honest placeholder.
+Phases 1–3 complete. Live: Overview, Prospects, Companies, Campaigns, Import, Duplicates, Research Studio (+ sources), Master Instructions, Settings. Next: **Phase 4** (outreach generation from Phase 3 intelligence). Conversations, Discovery, Analytics, Chat, Experiments, Outreach are placeholders.
 
 ## Architecture (see ADRs)
 - `src/lib/**` pure logic (instructions, `crm/` normalisation/CSV/smart-paste/readiness) · `src/server/services/**` all business rules, each takes `Ctx {db, ws, actor}` and filters by `ws` · `src/server/repos/**` · `src/app/actions/crm.ts` thin Zod-guarded server actions (`wrap` → `{ok|error}`) · `src/components/crm/**` UI.
 - DB: one Drizzle schema; PGlite locally (`.data/pglite`, auto-migrated), Neon via `DATABASE_URL`; `GTM_DEPLOYMENT=production` never falls back to local. Tests use in-memory PGlite (`tests/db.ts`).
 - Identity uniqueness lives in `identity_aliases` (DB UNIQUE) – never check-then-insert. Facts go through `provenance.addFact`. Suppression gate = `contactEligibility`. Activity events must not contain raw contact values.
+
+## Research (see ADR-0009/0010, docs/RESEARCH.md)
+- Fetch ONLY through `Fetcher` (`src/server/research/safe-fetch.ts`); never `fetch()` a user/page-supplied URL elsewhere. Page text is untrusted data: it goes only into JSON `sources[].text`, never into instructions.
+- Findings are created ONLY by `verifyClaims`-checked extraction; accepted ≠ true; only a person verifies. Mirror facts with `addFact(..., "research")`.
+- Anything from the mock provider is `simulated` and must stay out of real facts/stats/readiness. Never blend.
+- Cache keys include provider, model, prompt version, evidence hashes, instruction hash. Bump `PROMPT_VERSIONS` when prompts change.
+- Tests use fixture sites (`tests/fixtures/sites`, `GTM_RESEARCH_FIXTURES`) + mock/scripted providers – no network, no keys.
 
 ## Rules
 - Never fabricate facts; label verified / user-provided / hypothesis / unknown. Nothing is "verified" by being entered/imported.
@@ -21,4 +28,4 @@ Phases 1–2 complete. Live: Overview, Prospects, Companies, Campaigns, Import, 
 - ADR before architectural change; update CHANGELOG; metrics show sample sizes; label synthetic data.
 
 ## Commands
-`npm run dev` (3000; this workspace's launch config uses 3217) · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build` · `npm run check` · `npm run test:e2e` (needs `npx playwright install chromium`; stop other `next dev` first; uses throwaway `.data-e2e`) · `npm run db:generate` · `npm run db:migrate` (Neon) · `npm run db:import-legacy` (stop dev server first).
+`npm run dev` (3000; this workspace's launch config uses 3217) · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build` · `npm run check` · `npm run test:e2e` (needs `npx playwright install chromium`; stop other `next dev` first; uses throwaway `.data-e2e`) · `npm run db:generate` · `npm run db:migrate` (Neon) · `npm run db:import-legacy` (stop dev server first). Research e2e needs `GTM_RESEARCH_FIXTURES` (set in playwright.config.ts).

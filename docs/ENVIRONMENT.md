@@ -10,3 +10,10 @@
 | `GTM_DEPLOYMENT` | – | `production` ⇒ requires `DATABASE_URL` **and** basic-auth credentials |
 | `APP_BASIC_AUTH_USER` / `APP_BASIC_AUTH_PASSWORD` | – | Interim access gate for production (replace with real auth in Phase 9) |
 Never commit real values. Only `.env.example` is tracked.
+| `GEMINI_API_KEY` | – | Server-side only; never sent to the browser or stored. Restart to change |
+| `GEMINI_MODEL` | – | Default model id (verify with Settings → Test connection; never assumed). Can be overridden in Settings |
+| `GEMINI_PRICE_INPUT_PER_M` / `GEMINI_PRICE_OUTPUT_PER_M` | – | USD per million tokens; without them cost is "unknown" |
+| `RESEARCH_USER_AGENT` | GTMStudioResearchBot/1.0 | User agent for research fetches |
+| `RESEARCH_EXECUTION` | – | `worker` = do not run jobs in-process; use `/api/research/worker` |
+| `RESEARCH_WORKER_TOKEN` | – | Bearer token for the worker endpoint (disabled if unset) |
+| `GTM_RESEARCH_FIXTURES` | – | Directory of fixture sites for offline tests/demos (ignored in production) |
