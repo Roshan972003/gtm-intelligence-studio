@@ -12,25 +12,40 @@ import { normalizeDomain } from "@/lib/crm/normalize";
 const URL_ = "https://google.serper.dev/search"; type F = typeof fetch;
 /** Sites that are directories, social networks, media or reference pages – never "the company's own site". */
 const NOT_COMPANY = /(^|\.)(linkedin|facebook|instagram|twitter|x|youtube|tiktok|pinterest|reddit|quora|medium|substack|wikipedia|crunchbase|g2|capterra|trustpilot|glassdoor|indeed|zoominfo|apollo|clutch|goodfirms|producthunt|techcrunch|forbes|bloomberg|businessinsider|wired|cbinsights|owler|dnb|yelp|github|gitlab|stackoverflow|amazon|google|bing|yahoo|apple|play\.google)\.[a-z.]+$/i;
-const key = (env: NodeJS.ProcessEnv) => { if (!env.SERPER_API_KEY) throw new DomainError("validation", "SERPER_API_KEY is not set on the server. Add it to .env.local and restart."); return env.SERPER_API_KEY; };
+/** Web-search backend: Serper (SERPER_API_KEY) or SerpApi (SERPAPI_API_KEY; GET https://serpapi.com/search.json?engine=google&q&num&gl&api_key → organic_results[]). Serper wins if both are set. */
+export const searchBackend = (env: NodeJS.ProcessEnv = process.env): "serper" | "serpapi" | null => (env.SERPER_API_KEY ? "serper" : env.SERPAPI_API_KEY ? "serpapi" : null);
+type Hit = { title?: string; link?: string; snippet?: string };
+async function webSearch(i: { query: string; num: number; page: number; country?: string }, env: NodeJS.ProcessEnv, f: F): Promise<{ backend: string; organic: Hit[] }> {
+  const b = searchBackend(env); if (!b) throw new DomainError("validation", "No search key is set. Add SERPER_API_KEY (serper.dev) or SERPAPI_API_KEY (serpapi.com) to .env.local and restart.");
+  const res = b === "serper"
+    ? await f(URL_, { method: "POST", headers: { "X-API-KEY": env.SERPER_API_KEY!, "content-type": "application/json" }, body: JSON.stringify({ q: i.query, num: i.num, page: i.page, ...(i.country ? { gl: i.country.toLowerCase() } : {}) }), signal: AbortSignal.timeout(20_000) })
+    : await f(`https://serpapi.com/search.json?${new URLSearchParams({ engine: "google", q: i.query, num: String(i.num), start: String((i.page - 1) * i.num), ...(i.country ? { gl: i.country.toLowerCase() } : {}), api_key: env.SERPAPI_API_KEY! })}`, { signal: AbortSignal.timeout(25_000) });
+  if (res.status === 401 || res.status === 403) throw new DomainError("validation", `${b === "serper" ? "Serper" : "SerpApi"} rejected the API key.`);
+  if (res.status === 429) throw new DomainError("rate_limited", `${b === "serper" ? "Serper" : "SerpApi"} rate limit or out of credits.`);
+  if (!res.ok) throw new DomainError("validation", `${b === "serper" ? "Serper" : "SerpApi"} returned ${res.status}.`);
+  const j = (await res.json()) as { organic?: Hit[]; organic_results?: Hit[]; error?: string }; if (j.error) throw new DomainError("validation", `Search provider: ${String(j.error).slice(0, 160)}`);
+  return { backend: b, organic: (b === "serper" ? j.organic : j.organic_results) ?? [] };
+}
 
 export const CompanySearchInput = z.object({ query: z.string().trim().min(3, "Describe the companies to find (at least 3 characters)").max(200), country: z.string().trim().length(2).optional(), num: z.number().int().min(5).max(20).default(10), page: z.number().int().min(1).max(5).default(1), refresh: z.boolean().optional() });
 export type CompanyCandidate = { domain: string; name: string; url: string; snippet: string; status: "new" | "in_crm"; companyId: string | null };
 const nameFrom = (title: string, domain: string) => { const t = title.split(/\s[|\-–—:·]\s/)[0].trim(); return t.length >= 2 && t.length <= 60 ? t : domain.split(".")[0].replace(/^./, (x) => x.toUpperCase()); };
 
-export async function testSerper(env: NodeJS.ProcessEnv = process.env) { return { configured: Boolean(env.SERPER_API_KEY) }; }   // Serper has no free key-check call; the first search is the test (1 credit)
+/** SerpApi has a free account endpoint (does not use a search); Serper has none, so its first search is the test. */
+export async function testSearch(env: NodeJS.ProcessEnv = process.env, f: F = fetch) {
+  const b = searchBackend(env); if (!b) return { configured: false, ok: false, backend: null, message: "No search key set." };
+  if (b === "serper") return { configured: true, ok: true, backend: b, message: "Key set (Serper has no free check; the first search confirms it)." };
+  try { const r = await f(`https://serpapi.com/account.json?${new URLSearchParams({ api_key: env.SERPAPI_API_KEY! })}`, { signal: AbortSignal.timeout(15_000) }); if (!r.ok) return { configured: true, ok: false, backend: b, message: "SerpApi rejected the key." }; const a = (await r.json()) as { plan_name?: string; total_searches_left?: number }; return { configured: true, ok: true, backend: b, message: `Connected${a.plan_name ? ` (${a.plan_name})` : ""}${a.total_searches_left !== undefined ? `, ${a.total_searches_left} searches left` : ""}.` }; }
+  catch { return { configured: true, ok: false, backend: b, message: "Could not reach SerpApi." }; }
+}
 
 /** Find companies from a plain-language query. One Serper credit per fresh search; identical searches are cached for 24 h. Results are public web hits, labelled unverified. */
 export async function findCompanies(c: Ctx, raw: unknown, env: NodeJS.ProcessEnv = process.env, f: F = fetch): Promise<{ candidates: CompanyCandidate[]; cached: boolean; creditsUsed: number }> {
-  rateLimit(`serper:${c.ws}`, 20, 60_000); const i = CompanySearchInput.parse(raw); const k = key(env); const ck = `serper:${createHash("sha256").update(JSON.stringify([i.query.toLowerCase(), i.country ?? "", i.num, i.page])).digest("hex").slice(0, 32)}`;
+  rateLimit(`serper:${c.ws}`, 20, 60_000); const i = CompanySearchInput.parse(raw); if (!searchBackend(env)) await webSearch(i, env, f); const ck = `serper:${searchBackend(env)}:${createHash("sha256").update(JSON.stringify([i.query.toLowerCase(), i.country ?? "", i.num, i.page])).digest("hex").slice(0, 32)}`;
   let organic: { title?: string; link?: string; snippet?: string }[] | null = null; let cached = false;
   if (!i.refresh) { const [h] = await c.db.select().from(apiCache).where(and(eq(apiCache.key, ck), eq(apiCache.workspaceId, c.ws))); if (h && (!h.expiresAt || h.expiresAt.getTime() > Date.now())) { organic = h.value as typeof organic; cached = true; } }
   if (!organic) {
-    const res = await f(URL_, { method: "POST", headers: { "X-API-KEY": k, "content-type": "application/json" }, body: JSON.stringify({ q: i.query, num: i.num, page: i.page, ...(i.country ? { gl: i.country.toLowerCase() } : {}) }), signal: AbortSignal.timeout(20_000) });
-    if (res.status === 401 || res.status === 403) throw new DomainError("validation", "Serper rejected the API key (check SERPER_API_KEY).");
-    if (res.status === 429) throw new DomainError("rate_limited", "Serper rate limit or out of credits.");
-    if (!res.ok) throw new DomainError("validation", `Serper returned ${res.status}.`);
-    organic = ((await res.json()) as { organic?: typeof organic }).organic ?? [];
+    organic = (await webSearch(i, env, f)).organic;
     await c.db.insert(apiCache).values({ key: ck, workspaceId: c.ws, value: organic, expiresAt: new Date(Date.now() + 86_400_000) }).onConflictDoUpdate({ target: apiCache.key, set: { value: organic, expiresAt: new Date(Date.now() + 86_400_000) } });
   }
   const seen = new Map<string, CompanyCandidate>();

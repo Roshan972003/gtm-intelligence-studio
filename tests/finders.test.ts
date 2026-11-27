@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addCompanies, findCompanies } from "@/server/integrations/serper";
+import { addCompanies, findCompanies, testSearch } from "@/server/integrations/serper";
 import { addContacts, previewSearch, searchContacts, testHunter } from "@/server/integrations/hunter";
 import { companies, prospects } from "@/db/schema";
 import { createCompany } from "@/server/services/companies";
@@ -28,8 +28,13 @@ describe("Serper: find companies", () => {
   });
   it("caches identical searches (no second credit) until refreshed, and needs a key", async () => {
     const { f, calls } = serper(); await findCompanies(c, { query: "email automation retail" }, ENV, f); const again = await findCompanies(c, { query: "Email Automation Retail" }, ENV, f); expect(again).toMatchObject({ cached: true, creditsUsed: 0 }); expect(calls).toHaveLength(1);
-    await findCompanies(c, { query: "email automation retail", refresh: true }, ENV, f); expect(calls).toHaveLength(2); await expect(findCompanies(c, { query: "email automation retail" }, {} as NodeJS.ProcessEnv, f)).rejects.toThrow(/SERPER_API_KEY/);
+    await findCompanies(c, { query: "email automation retail", refresh: true }, ENV, f); expect(calls).toHaveLength(2); await expect(findCompanies(c, { query: "email automation retail" }, {} as NodeJS.ProcessEnv, f)).rejects.toThrow(/No search key/);
     await expect(findCompanies(c, { query: "x" }, ENV, f)).rejects.toThrow(); await expect(findCompanies(c, { query: "valid query here", refresh: true }, ENV, mock(() => json({}, 401)).f)).rejects.toThrow(/rejected/);
+  });
+  it("works with SerpApi when only that key is set (GET search.json, organic_results) and keeps the same filtering", async () => {
+    const m = mock(() => json({ organic_results: organic })); const r = await findCompanies(c, { query: "email automation retail", country: "us" }, { SERPAPI_API_KEY: "sa-test" } as unknown as NodeJS.ProcessEnv, m.f);
+    const u = new URL(m.calls[0].url); expect(u.origin + u.pathname).toBe("https://serpapi.com/search.json"); expect(m.calls[0].method).toBe("GET"); expect(u.searchParams.get("engine")).toBe("google"); expect(u.searchParams.get("api_key")).toBe("sa-test"); expect(u.searchParams.get("gl")).toBe("us");
+    expect(r.candidates.map((x) => x.domain)).toEqual(["acmemail.test", "beta-brand.test"]); expect(await testSearch({ SERPAPI_API_KEY: "k" } as unknown as NodeJS.ProcessEnv, mock(() => json({ plan_name: "Free", total_searches_left: 240 })).f)).toMatchObject({ ok: true, message: expect.stringContaining("240") });
   });
   it("adds selected companies once and reuses existing ones", async () => {
     const a = await addCompanies(c, [{ domain: "acmemail.test", name: "Acme Mail" }]); expect(a[0].result).toBe("created"); const b = await addCompanies(c, [{ domain: "acmemail.test", name: "Acme Mail Inc" }]); expect(b[0]).toMatchObject({ result: "existing", companyId: a[0].companyId }); expect(await db.select().from(companies)).toHaveLength(1);

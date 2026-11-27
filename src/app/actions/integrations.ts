@@ -7,7 +7,7 @@ import { estimateReveal, revealSelected, searchPeople, testApollo } from "@/serv
 import { disconnectGmail, draftSendState, gmailStatus, isDryRun, reconcileSends, sendViaGmail, syncReplies } from "@/server/integrations/gmail";
 import { getDraft, getVersion, hashContent } from "@/server/outreach/drafts";
 import { addContacts, previewSearch, searchContacts, testHunter } from "@/server/integrations/hunter";
-import { addCompanies, findCompanies } from "@/server/integrations/serper";
+import { addCompanies, findCompanies, testSearch } from "@/server/integrations/serper";
 import { openTrackingState, setOpenTracking } from "@/server/integrations/tracking";
 import { getProviderStatus, testProviderConnection } from "@/server/ai/provider";
 
@@ -43,3 +43,4 @@ export const searchContactsAction = async (input: unknown) => wrap(async (c) => 
 export const addContactsAction = async (input: unknown) => wrap(async (c) => addContacts(c, guard(z.object({ domain: z.string().max(200), emails: z.array(z.string().max(320)).min(1).max(25), companyId: Id.nullish(), department: z.string().max(30).optional(), seniority: z.string().max(20).optional() }), input)));
 export const findCompaniesAction = async (input: unknown) => wrap(async (c) => findCompanies(c, guard(z.object({ query: z.string().max(200), country: z.string().max(2).optional(), page: z.number().int().min(1).max(5).optional(), refresh: z.boolean().optional() }), input)));
 export const addCompaniesAction = async (input: unknown) => wrap(async (c) => addCompanies(c, guard(z.array(z.object({ domain: z.string().max(200), name: z.string().min(1).max(200) })).min(1).max(20), input)));
+export const testSearchAction = async () => wrap(async () => testSearch());

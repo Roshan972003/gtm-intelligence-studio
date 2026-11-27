@@ -13,5 +13,5 @@ export const metadata: Metadata = { title: "Companies" };
 export default async function CompaniesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const c = await getContext(); const q = parseCompanyQuery(await searchParams);
   const [data, facets, views] = await Promise.all([listCompanies(c, q), companyFacets(c), listViews(c, "company")]);
-  return <><ContactsTabs active="companies" /><div className="mb-4"><FindCompanies configured={Boolean(process.env.SERPER_API_KEY)} /></div><CompaniesList data={data} facets={facets} views={views.map((v) => ({ id: v.id, name: v.name, config: v.config }))} archived={q.archived} /></>;
+  return <><ContactsTabs active="companies" /><div className="mb-4"><FindCompanies configured={Boolean(process.env.SERPER_API_KEY || process.env.SERPAPI_API_KEY)} /></div><CompaniesList data={data} facets={facets} views={views.map((v) => ({ id: v.id, name: v.name, config: v.config }))} archived={q.archived} /></>;
 }
