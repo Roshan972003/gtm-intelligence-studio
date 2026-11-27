@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { companies, conversationAnalyses, conversationMessages, conversations, discoveryFindings, prospects } from "@/db/schema";
+import { companies, conversationAnalyses, conversationMessages, conversations, discoveryFindings, discoveryQuestions, prospects } from "@/db/schema";
 import type { Ctx } from "../db/context";
 import { DomainError } from "../services/errors";
 import { logEvent } from "../services/activity";
 import { rateLimit } from "../services/rate-limit";
-import { contactEligibility } from "../services/suppression";
+import { contactEligibility, suppressProspect } from "../services/suppression";
 import { resolveEffective } from "../services/entity-instructions";
 import { dbAiStore, getAiProvider } from "../ai/provider";
 import type { AiProvider } from "@/lib/ai/provider";
@@ -15,11 +15,13 @@ import { normalizeForMatch } from "@/lib/research/verify";
 import { productText } from "@/lib/outreach/rules";
 import "@/lib/discovery/mock";
 import { customerText, splitTurns } from "@/lib/discovery/transcript";
+import { detectOptOut } from "@/lib/discovery/optout";
 import { AnalysisSchema, ReplySchema, analysePrompts, replyPrompts, type Category } from "@/lib/discovery/schemas";
 
-export const MSG_KINDS = ["reply", "sent", "transcript", "note"] as const; export const CHANNELS = ["email", "linkedin", "other"] as const;
+export const MSG_KINDS = ["reply", "sent", "transcript", "note", "auto_reply", "bounce"] as const; // auto replies and bounces are tracked but never analysed or counted as human responses
+const HUMAN = ["reply", "transcript", "note"]; export const CHANNELS = ["email", "linkedin", "other"] as const;
 export type MsgKind = (typeof MSG_KINDS)[number];
-const KIND_LABEL: Record<MsgKind, string> = { reply: "Their reply", sent: "What you sent", transcript: "Full conversation", note: "Meeting / interview notes" };
+const KIND_LABEL: Record<MsgKind, string> = { reply: "Their reply", sent: "What you sent", transcript: "Full conversation", note: "Meeting / interview notes", auto_reply: "Automatic reply", bounce: "Bounce notice" };
 export { KIND_LABEL };
 
 async function conversationFor(c: Ctx, prospectId: string) {
@@ -30,16 +32,19 @@ async function conversationFor(c: Ctx, prospectId: string) {
 }
 
 /** Stores the text EXACTLY as pasted (never edited). One conversation per prospect; each message keeps its own channel, kind and date. */
-export async function addMessage(c: Ctx, i: { prospectId: string; channel: string; kind: string; body: string; occurredAt: Date }, ext: { externalId?: string; externalThreadId?: string } = {}) {
+export async function addMessage(c: Ctx, i: { prospectId: string; channel: string; kind: string; body: string; occurredAt: Date }, ext0: { externalId?: string; externalThreadId?: string; responseClass?: string; classSource?: string } = {}) {
+  let ext = ext0;
   if (!ext.externalId) rateLimit(`inbox:${c.ws}`, 60, 60_000);   // imported (Gmail) messages are de-duplicated by external id instead
   if (!(MSG_KINDS as readonly string[]).includes(i.kind) || !(CHANNELS as readonly string[]).includes(i.channel)) throw new DomainError("validation", "Invalid channel or type");
   if (!i.body.trim()) throw new DomainError("validation", "Paste the text first."); if (i.body.length > 50_000) throw new DomainError("validation", "That is too long (50,000 characters max).");
   if (Number.isNaN(i.occurredAt.getTime()) || i.occurredAt.getTime() > Date.now() + 5 * 60_000) throw new DomainError("validation", "The date cannot be in the future.");
   const [p] = await c.db.select().from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, i.prospectId))); if (!p) throw new DomainError("not_found", "Contact not found");
   const conv = await conversationFor(c, p.id);
-  const [m] = await c.db.insert(conversationMessages).values({ workspaceId: c.ws, conversationId: conv.id, direction: i.kind === "sent" ? "outbound" : i.kind === "note" ? "internal" : "inbound", kind: i.kind, channel: i.channel, body: i.body, sentAt: i.occurredAt, externalId: ext.externalId ?? null, externalThreadId: ext.externalThreadId ?? null }).onConflictDoNothing().returning();
+  const optOut = i.kind === "reply" && detectOptOut(i.body); if (optOut) { ext = { ...ext, responseClass: "opt_out", classSource: "rule" }; }
+  const [m] = await c.db.insert(conversationMessages).values({ workspaceId: c.ws, conversationId: conv.id, direction: i.kind === "sent" ? "outbound" : i.kind === "note" ? "internal" : "inbound", kind: i.kind, channel: i.channel, body: i.body, sentAt: i.occurredAt, externalId: ext.externalId ?? null, externalThreadId: ext.externalThreadId ?? null, responseClass: ext.responseClass ?? null, classSource: ext.classSource ?? null }).onConflictDoNothing().returning();
   if (!m) return null as never;   // already imported (same external id)
   await c.db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conv.id));
+  if (m && optOut) await suppressProspect(c, p.id, { reason: "Opt-out detected in a recorded reply", source: ext.externalId ? "gmail_reply" : "manual_reply" });   // no further outreach
   if (i.kind === "reply" || i.kind === "transcript") await c.db.update(prospects).set({ engagementStatus: "replied", statusChangedAt: new Date(), statusSource: "manual", updatedAt: new Date() }).where(and(eq(prospects.id, p.id), inArray(prospects.engagementStatus, ["not_contacted", "outreach_drafted", "awaiting_approval", "contacted"])));
   await logEvent(c.db, c, { entityType: "prospect", entityId: p.id, companyId: p.companyId, type: "conversation.logged", summary: `${KIND_LABEL[i.kind as MsgKind]} recorded (${i.channel})`, meta: { messageId: m.id, kind: i.kind } });
   return m;
@@ -59,7 +64,7 @@ export async function getThread(c: Ctx, prospectId: string) {
   const findings = analysis ? await c.db.select().from(discoveryFindings).where(eq(discoveryFindings.analysisId, analysis.id)) : [];
   const hash = contentHash(messages); return { prospect: p, conversation: conv, messages, analysis: analysis ?? null, findings, stale: !!analysis && analysis.contentHash !== hash };
 }
-const contentHash = (ms: { id: string; kind: string; body: string }[]) => createHash("sha256").update(JSON.stringify(ms.filter((m) => m.kind !== "sent").map((m) => [m.id, m.kind, m.body]))).digest("hex");
+const contentHash = (ms: { id: string; kind: string; body: string }[]) => createHash("sha256").update(JSON.stringify(ms.filter((m) => HUMAN.includes(m.kind)).map((m) => [m.id, m.kind, m.body]))).digest("hex");
 
 /**
  * One structured AI call. Quotes must appear VERBATIM in a customer message/note: verified quotes make a finding "explicit"; anything else is stored as an AI "interpretation"
@@ -68,15 +73,14 @@ const contentHash = (ms: { id: string; kind: string; body: string }[]) => create
 export async function analyseConversation(c: Ctx, prospectId: string, o: { force?: boolean; provider?: AiProvider } = {}) {
   rateLimit(`analyse:${c.ws}`, 20, 60_000);
   const t = await getThread(c, prospectId); if (!t.conversation) throw new DomainError("validation", "Record a conversation first.");
-  const ms = t.messages.filter((m) => m.kind !== "sent"); if (!ms.some((m) => m.kind === "reply" || m.kind === "transcript" || m.kind === "note")) throw new DomainError("validation", "Add their reply, a conversation or notes first.");
+  const ms = t.messages.filter((m) => HUMAN.includes(m.kind)); if (!ms.some((m) => m.kind === "reply" || m.kind === "transcript" || m.kind === "note")) throw new DomainError("validation", "Add their reply, a conversation or notes first.");
   let provider; try { provider = o.provider ?? (await getAiProvider(c)); } catch (e) { throw new DomainError("validation", e instanceof Error ? e.message : "AI provider unavailable"); }
-  const hash = contentHash(t.messages);
-  if (t.analysis && t.analysis.contentHash === hash && t.analysis.simulated === provider.simulated && !o.force) return { reused: true, analysisId: t.analysis.id };
-  const eff = await resolveEffective(c, { companyId: t.prospect.companyId, prospectId, scopes: ["customer_discovery"] });
+  const hash = contentHash(t.messages); const eff = await resolveEffective(c, { companyId: t.prospect.companyId, prospectId, scopes: ["customer_discovery"] }); const questions = await configuredQuestions(c, eff.resolution.filledFields); const qKey = createHash("sha256").update(questions.join("\n")).digest("hex").slice(0, 16);
+  if (t.analysis && t.analysis.contentHash === hash && (t.analysis.result as { qKey?: string } | null)?.qKey === qKey && t.analysis.simulated === provider.simulated && !o.force) return { reused: true, analysisId: t.analysis.id };
   const [co] = t.prospect.companyId ? await c.db.select({ n: companies.name }).from(companies).where(eq(companies.id, t.prospect.companyId)) : [];
-  const input = { prospect: { role: t.prospect.designation, company: co?.n ?? null }, messages: t.messages.map((m) => ({ id: m.id, kind: m.kind, direction: m.direction, at: m.sentAt.toISOString().slice(0, 10), text: m.body.slice(0, 20_000) })) };
+  const input = { prospect: { role: t.prospect.designation, company: co?.n ?? null }, questions, messages: t.messages.filter((m) => HUMAN.includes(m.kind) || m.kind === "sent").map((m) => ({ id: m.id, kind: m.kind, direction: m.direction, at: m.sentAt.toISOString().slice(0, 10), text: m.body.slice(0, 20_000) })) };
   const p = analysePrompts({ instructionsText: eff.resolution.compiledText, input });
-  const r = await runStructured({ agent: "discovery.analyse", ...p, schema: AnalysisSchema, maxOutputTokens: 6000, timeoutMs: 90_000, forceRefresh: o.force, cacheSalt: hash }, provider, { store: dbAiStore(c) });
+  const r = await runStructured({ agent: "discovery.analyse", ...p, schema: AnalysisSchema, maxOutputTokens: 6000, timeoutMs: 90_000, forceRefresh: o.force, cacheSalt: hash + qKey }, provider, { store: dbAiStore(c) });
   // Attribution: replies are the customer's own words. In a pasted conversation only the customer's LABELLED turns count; unlabelled pastes and your own notes can't prove who spoke.
   const sender = await defaultSender(c); const cn = [t.prospect.displayName, t.prospect.firstName, t.prospect.lastName, t.prospect.email?.split("@")[0]].filter(Boolean) as string[];
   const sources = ms.map((m) => { if (m.kind === "reply") return { id: m.id, n: normalizeForMatch(m.body), attributed: true }; if (m.kind === "transcript") { const ct = customerText(splitTurns(m.body, { customerNames: cn, ourNames: [sender?.name ?? ""] })); return { id: m.id, n: normalizeForMatch(ct ?? m.body), attributed: ct !== null }; } return { id: m.id, n: normalizeForMatch(m.body), attributed: false }; });
@@ -89,13 +93,23 @@ export async function analyseConversation(c: Ctx, prospectId: string, o: { force
     if (ours) return [{ type: f.category, statement: f.statement, quote: null, kind: "interpretation", messageId: null }];   // the quote is the SENDER's own line – never attributed to the customer
     return [{ type: f.category, statement: f.statement, quote: src ? q : null, kind: !src ? "interpretation" : src.attributed ? "explicit" : "unattributed", messageId: src?.id ?? null }];
   });
+  // Per-question answers count only with a verbatim customer quote; classes never overwrite a rule/user class.
+  const qa = r.data.questionAnswers.filter((x) => questions.some((q) => normalizeForMatch(q) === normalizeForMatch(x.question))).map((x) => { const q = x.quote?.trim() ?? ""; const src = q.length >= 8 ? sources.find((m) => m.attributed && m.n.includes(normalizeForMatch(q))) : undefined; return { question: questions.find((k) => normalizeForMatch(k) === normalizeForMatch(x.question))!, status: x.status, summary: x.summary, quote: src ? q : null, messageId: src?.id ?? null, verified: x.status === "not_answered" || !!src }; });
   const analysisId = await c.db.transaction(async (tx) => {
+    for (const k of r.data.messageClasses) { const m = ms.find((x) => x.id === k.messageId && (x.kind === "reply" || x.kind === "transcript")); if (m && m.classSource !== "rule" && m.classSource !== "user") await tx.update(conversationMessages).set({ responseClass: k.class, classSource: provider.simulated ? "mock" : "ai", classConfidence: k.confidence }).where(eq(conversationMessages.id, m.id)); }
     await tx.delete(discoveryFindings).where(and(eq(discoveryFindings.workspaceId, c.ws), eq(discoveryFindings.conversationId, t.conversation!.id)));
-    const [a] = await tx.insert(conversationAnalyses).values({ workspaceId: c.ws, conversationId: t.conversation!.id, contentHash: hash, summary: r.data.summary, result: { unknowns: r.data.unknowns }, provider: provider.id, model: r.model, simulated: provider.simulated }).returning();
+    const [a] = await tx.insert(conversationAnalyses).values({ workspaceId: c.ws, conversationId: t.conversation!.id, contentHash: hash, summary: r.data.summary, result: { unknowns: r.data.unknowns, qKey, questionAnswers: qa }, provider: provider.id, model: r.model, simulated: provider.simulated }).returning();
     for (const f of rows) await tx.insert(discoveryFindings).values({ workspaceId: c.ws, conversationMessageId: f.messageId, prospectId, conversationId: t.conversation!.id, analysisId: a.id, simulated: provider.simulated, type: f.type, statement: f.statement, evidenceQuote: f.quote, kind: f.kind });
     return a.id;
   });
   return { reused: false, analysisId, dropped: r.data.findings.length - rows.length };
+}
+
+/** Configured discovery questions: active rows in the questions table plus lines of the "discovery.questions" instruction field (deduplicated, max 10). */
+export async function configuredQuestions(c: Ctx, filled: { key: string; value: string }[]): Promise<string[]> {
+  const rows = await c.db.select({ t: discoveryQuestions.text }).from(discoveryQuestions).where(and(eq(discoveryQuestions.workspaceId, c.ws), eq(discoveryQuestions.active, true)));
+  const lines = (filled.find((f) => f.key === "discovery.questions")?.value ?? "").split(/\n+/).map((s) => s.replace(/^[\s\-*\d.)]+/, "").trim());
+  const seen = new Set<string>(); return [...rows.map((r) => r.t), ...lines].filter((q) => q.length >= 8 && !seen.has(normalizeForMatch(q)) && !!seen.add(normalizeForMatch(q))).slice(0, 10);
 }
 
 /** A personalised next reply from the conversation. Suppressed contacts and blocked instructions refuse. Nothing is stored or sent – copy only. */

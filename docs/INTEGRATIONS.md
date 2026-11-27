@@ -17,3 +17,11 @@ Settings → AI → "Use Google Search grounding". One extra call per fresh rese
 - Inbox → "Sync replies from Gmail": imports only replies from the recipient in threads we sent (de-duplicated by Gmail message id; auto-replies/bounces skipped) as normal replies, so analysis, insights and chat work unchanged. Opt-out phrases in the new text suppress the contact. The app never sends AI-written replies.
 
 Limitations: not tested against live Apollo/Gmail (mocked contracts); Gmail search indexing can lag a few seconds, so "not found" on reconcile is best-effort; sync is manual and fetches up to the 100 most recent sent threads.
+
+## Tracking & analytics (docs: Insights page)
+- Definitions: *prospect-level* rates divide unique prospects by **unique contacted prospects** (recorded sends: Gmail, manual log, manual inbox "sent"); *message-level* counts (sent, accepted by Gmail, replies, auto replies, bounces, opens) are shown separately. "Accepted by Gmail" means the Gmail API accepted the message – not that it was delivered or read. Automatic replies and bounces are never human responses; responders who were never recorded as contacted are listed separately and excluded from rates.
+- Classes: bounce / automatic reply / opt-out are rule-based (headers, mailer-daemon, phrases); the other eight come from the analysis call and are only used when a real (non-mock) provider produced them. Discovery answer rate = answered + partial answer; actionable = those + positive interest, requested information, referral, pilot interest.
+- Question-level: configured questions (AI Instructions field `discovery.questions` + active discovery questions, max 10) are passed to the same analysis call; an answer counts only with a verbatim customer quote, otherwise it is shown as *unverified*.
+- Comparisons by strategy/subject/channel/industry/designation are observational (not randomised); groups under 10 are flagged.
+- Open tracking: Settings → Integrations, needs `OPEN_TRACKING_BASE_URL` (public HTTPS that reaches `/api/t/<token>`, which bypasses the basic-auth gate by design). Stores only first/last open time and a counter; opens within 10 s of sending are ignored; estimates only. Real sending without it is unaffected.
+- Exports: `/api/export/discovery?type=metrics|questions|insights` (current filters are applied).

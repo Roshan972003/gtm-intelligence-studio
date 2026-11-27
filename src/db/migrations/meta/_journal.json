@@ -57,6 +57,13 @@
       "when": 1795754534324,
       "tag": "0007_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795755231870,
+      "tag": "0008_outreach_tracking",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { guard, wrap, type R } from "./wrap";
 import { estimateReveal, revealSelected, searchPeople, testApollo } from "@/server/integrations/apollo";
 import { disconnectGmail, draftSendState, gmailStatus, isDryRun, reconcileSends, sendViaGmail, syncReplies } from "@/server/integrations/gmail";
 import { getDraft, getVersion, hashContent } from "@/server/outreach/drafts";
+import { openTrackingState, setOpenTracking } from "@/server/integrations/tracking";
 import { getProviderStatus, testProviderConnection } from "@/server/ai/provider";
 
 export type { R };
@@ -25,8 +26,10 @@ export const revealAction = async (input: unknown) => wrap(async (c) => revealSe
 export const gmailSendInfoAction = async (draftId: unknown) => wrap(async (c) => {
   const d = await getDraft(c, guard(Id, draftId)); const v = await getVersion(c, d.currentVersionId!); const [p] = await c.db.select().from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, d.prospectId)));
   const st = await gmailStatus(c); const last = await draftSendState(c, d.id);
-  return { to: p?.emailNormalized ?? null, subject: v.subject, body: v.body, hash: hashContent(v.subject, v.body), dryRun: isDryRun(), connected: st.connected, account: st.account, lastStatus: last?.status ?? null };
+  return { to: p?.emailNormalized ?? null, subject: v.subject, body: v.body, hash: hashContent(v.subject, v.body), dryRun: isDryRun(), connected: st.connected, account: st.account, lastStatus: last?.status ?? null, tracking: (await openTrackingState(c)).active };
 });
 export const sendGmailAction = async (draftId: unknown, input: unknown) => wrap(async (c) => { const i = guard(z.object({ confirmHash: z.string().length(64), confirmed: z.literal(true) }), input); return sendViaGmail(c, { draftId: guard(Id, draftId), ...i }); });
 export const checkSendStatusAction = async (draftId: unknown) => wrap(async (c) => reconcileSends(c, guard(Id, draftId)));
 export const syncRepliesAction = async () => wrap(async (c) => syncReplies(c));
+
+export const setOpenTrackingAction = async (enabled: unknown) => wrap(async (c) => { await setOpenTracking(c, guard(z.boolean(), enabled)); return null; });

@@ -20,7 +20,10 @@ registerMockBehaviour("discovery.analyse", ({ user }) => {
   const findings: { category: string; statement: string; quote: string | null }[] = []; const seen = new Set<string>();
   for (const m of d.messages.filter((x) => x.direction === "inbound" || x.kind === "note")) for (const s of sentences(m.text)) { const r = RULES.find(([re]) => re.test(s)); if (!r) continue; const k = r[1] + s; if (seen.has(k)) continue; seen.add(k); findings.push({ category: r[1], statement: r[2], quote: s.slice(0, 300) }); }
   findings.push({ category: "next_question", statement: "What does your current process look like end to end?", quote: null });
-  return { summary: `Simulated summary: ${findings.length - 1} possible finding(s) detected by keyword rules (not real AI analysis).`, findings: findings.slice(0, 30), unknowns: ["Simulated analysis cannot judge what the customer did not say."] };
+  const CLS: [RegExp, string][] = [[/\b(not interested|no thanks|please stop)\b/i, "not_interested"], [/\b(pilot|trial|happy to try)\b/i, "pilot_interest"], [/\b(send (me )?(more )?(info|details)|more information)\b/i, "requested_info"], [/\b(speak to|talk to|reach out to|cc.?ing)\b/i, "referral"], [/\b(not sure|trust|concern|already have)\b/i, "objection"]];
+  const messageClasses = (d as unknown as { messages: { id?: string; kind: string; text: string }[] }).messages.filter((m) => m.kind === "reply" || m.kind === "transcript").map((m) => ({ messageId: m.id ?? "", class: CLS.find(([re]) => re.test(m.text))?.[1] ?? (m.text.length > 80 ? "answered_discovery" : "partial_answer"), confidence: "low" }));
+  const qs = (JSON.parse(user) as { questions?: string[] }).questions ?? []; const questionAnswers = qs.map((q) => ({ question: q, status: "not_answered", summary: "Simulated: not assessed", quote: null }));
+  return { messageClasses, questionAnswers, summary: `Simulated summary: ${findings.length - 1} possible finding(s) detected by keyword rules (not real AI analysis).`, findings: findings.slice(0, 30), unknowns: ["Simulated analysis cannot judge what the customer did not say."] };
 });
 registerMockBehaviour("inbox.reply", ({ user }) => {
   const d = JSON.parse(user) as { recipient: { firstName: string | null }; messages: { direction: string; text: string }[] };

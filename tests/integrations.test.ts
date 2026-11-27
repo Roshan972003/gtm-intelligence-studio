@@ -112,10 +112,11 @@ describe("Gmail reply sync", () => {
   const b64 = (s: string) => Buffer.from(s).toString("base64url");
   const msg = (id: string, from: string, text: string, extra: Record<string, string> = {}, labels: string[] = []) => ({ id, threadId: "t1", labelIds: labels, internalDate: String(Date.now() - 3600_000), payload: { mimeType: "text/plain", headers: [{ name: "From", value: from }, ...Object.entries(extra).map(([name, value]) => ({ name, value }))], body: { data: b64(text) } } });
   async function sentAndThread(messages: unknown[]) { await connect(); const a = await approved(); const first = gmail(); await sendViaGmail(c, { draftId: a.draftId, confirmHash: a.hash, confirmed: true }, ENV, first.f); return { a, ...gmail({ thread: { messages } }) }; }
-  it("imports only the recipient's replies from our outreach threads, de-duplicates across syncs, and skips auto-replies", async () => {
+  it("imports only the recipient's replies from our outreach threads, de-duplicates across syncs, and records auto-replies and bounces separately", async () => {
     const t = await sentAndThread([msg("m1", "Me <me@signal.test>", "Hi", {}, ["SENT"]), msg("r1", "Priya Rao <priya@acme-fixture.test>", "We use Notion and sheets.\n\nOn Mon, Me wrote:\n> Hi"), msg("r2", "someone.else@acme-fixture.test", "Hello"), msg("r3", "Mail Delivery <mailer-daemon@googlemail.com>", "bounce"), msg("r4", "priya@acme-fixture.test", "Out of office", { "Auto-Submitted": "auto-replied" })]);
-    expect(await syncReplies(c, ENV, t.f)).toMatchObject({ threads: 1, imported: 1, skipped: 3, optOuts: 0 });
-    expect(await syncReplies(c, ENV, t.f)).toMatchObject({ imported: 0, duplicates: 1 });
+    expect(await syncReplies(c, ENV, t.f)).toMatchObject({ threads: 1, imported: 1, skipped: 1, optOuts: 0, bounces: 1, autoReplies: 1 });
+    expect(await syncReplies(c, ENV, t.f)).toMatchObject({ imported: 0, duplicates: 3, bounces: 0, autoReplies: 0 });
+    expect((await db.select().from(conversationMessages)).map((m) => m.kind).sort()).toEqual(["auto_reply", "bounce", "reply", "sent"]);
     const replies = (await db.select().from(conversationMessages)).filter((m) => m.kind === "reply"); expect(replies).toHaveLength(1); expect(replies[0]).toMatchObject({ externalId: "gmail:r1", externalThreadId: "t1", channel: "email" });
     expect((await db.select().from(prospects).where(eq(prospects.id, t.a.pr.id)))[0].engagementStatus).toBe("replied");
   });
@@ -123,6 +124,14 @@ describe("Gmail reply sync", () => {
     const t = await sentAndThread([msg("r1", "priya@acme-fixture.test", "Please remove me from your list and stop emailing me.")]);
     expect(await syncReplies(c, ENV, t.f)).toMatchObject({ imported: 1, optOuts: 1 }); expect((await contactEligibility(c, t.a.pr.id)).eligible).toBe(false);
     await expect(sendViaGmail(c, { draftId: t.a.draftId, confirmHash: t.a.hash, confirmed: true }, ENV, gmail().f)).rejects.toThrow();
+  });
+  it("a permanent bounce suppresses the address and marks the send; a temporary failure only records it", async () => {
+    const t = await sentAndThread([msg("b1", "Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "550 5.1.1 The email account that you tried to reach does not exist", { Subject: "Delivery Status Notification (Failure)" })]);
+    expect(await syncReplies(c, ENV, t.f)).toMatchObject({ bounces: 1, imported: 0 }); expect((await contactEligibility(c, t.a.pr.id)).eligible).toBe(false); expect((await sends())[0]).toMatchObject({ bounceHard: true }); expect((await sends())[0].bouncedAt).not.toBeNull();
+  });
+  it("a temporary delivery delay is recorded but does not suppress", async () => {
+    const t = await sentAndThread([msg("b2", "mailer-daemon@googlemail.com", "Mailbox full. We will try again later (4.2.2)", { Subject: "Delivery Status Notification (Delay)" })]);
+    expect(await syncReplies(c, ENV, t.f)).toMatchObject({ bounces: 1 }); expect((await contactEligibility(c, t.a.pr.id)).eligible).toBe(true); expect((await sends())[0]).toMatchObject({ bounceHard: false });
   });
   it("opt-out detection ignores quoted history and ordinary text", () => {
     expect(detectOptOut("Sounds interesting, tell me more.\n\n> if you want to unsubscribe click here")).toBe(false); expect(detectOptOut("Unsubscribe me please")).toBe(true); expect(newReplyText("Thanks!\nOn Tue, A wrote:\n> old")).toBe("Thanks!");

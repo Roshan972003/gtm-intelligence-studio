@@ -8,7 +8,8 @@ import { contactEligibility, suppressProspect } from "../services/suppression";
 import { addMessage } from "../conversations/service";
 import { getDraft, getVersion, hashContent, revalidateApproval } from "../outreach/drafts";
 import { decryptJson, encryptJson } from "./crypto";
-import { detectOptOut } from "@/lib/discovery/optout";
+import { htmlWithPixel, openTrackingState, pixelUrl } from "./tracking";
+import { detectAutoReply, detectBounce } from "@/lib/discovery/classify";
 
 /** Minimum scopes: send, and read (threads of messages WE sent, to import replies). No modify/compose/full-mail scope. */
 export const GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"];
@@ -66,8 +67,14 @@ async function accessToken(c: Ctx, env: NodeJS.ProcessEnv, f: F): Promise<{ toke
 /* ---------------------------------------------------------------- sending ---------------------------------------------------------------- */
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
-export function buildRaw(m: { from: string; to: string; subject: string; body: string; messageId: string }): string {
+export function buildRaw(m: { from: string; to: string; subject: string; body: string; messageId: string; html?: string }): string {
   const enc = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, "utf8").toString("base64")}?=`);
+  const crlf = (t: string) => Buffer.from(t.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64").replace(/(.{76})/g, "$1\r\n");
+  if (m.html) {   // optional open tracking only: multipart/alternative (plain text first, HTML with the pixel second)
+    const bd = `gtm_${randomBytes(8).toString("hex")}`; const h = [`From: ${oneLine(m.from)}`, `To: ${oneLine(m.to)}`, `Subject: ${enc(oneLine(m.subject))}`, `Message-ID: ${m.messageId}`, "MIME-Version: 1.0", `Content-Type: multipart/alternative; boundary="${bd}"`].join("\r\n");
+    const part = (type: string, t: string) => `--${bd}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${crlf(t)}\r\n`;
+    return b64url(`${h}\r\n\r\n${part("text/plain", m.body)}${part("text/html", m.html)}--${bd}--`);
+  }
   const head = [`From: ${oneLine(m.from)}`, `To: ${oneLine(m.to)}`, `Subject: ${enc(oneLine(m.subject))}`, `Message-ID: ${m.messageId}`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"].join("\r\n");
   return b64url(`${head}\r\n\r\n${Buffer.from(m.body.replace(/\r?\n/g, "\r\n"), "utf8").toString("base64").replace(/(.{76})/g, "$1\r\n")}`);
 }
@@ -121,12 +128,12 @@ export async function sendViaGmail(c: Ctx, i: SendInput, env: NodeJS.ProcessEnv 
   const [prior] = await c.db.select().from(gmailSends).where(and(eq(gmailSends.workspaceId, c.ws), eq(gmailSends.draftId, d.id), eq(gmailSends.contentHash, hash), inArray(gmailSends.status, ["pending", "uncertain", "sent"])));
   if (prior?.status === "sent") throw new DomainError("conflict", "This exact message was already sent via Gmail.");
   if (prior) { const m = await findSent(token, prior.rfcMessageId, f); if (m) { await markSent(c, prior.id, m); await afterSent(c, prior.id); throw new DomainError("conflict", "An earlier attempt had in fact been delivered to Gmail – it is now recorded. Nothing was sent again."); } await c.db.update(gmailSends).set({ status: "failed", error: "Not found in Gmail on reconcile", updatedAt: new Date() }).where(eq(gmailSends.id, prior.id)); }
-  const rfc = `<${randomBytes(12).toString("hex")}.gtm@${account.split("@")[1] || "localhost"}>`;
+  const rfc = `<${randomBytes(12).toString("hex")}.gtm@${account.split("@")[1] || "localhost"}>`; const trk = await openTrackingState(c, env); const openToken = trk.active ? randomBytes(16).toString("hex") : null;
   let row: typeof gmailSends.$inferSelect;
-  try { [row] = await c.db.insert(gmailSends).values({ workspaceId: c.ws, draftId: d.id, versionId: v.id, prospectId: p.id, contentHash: hash, recipient: to, rfcMessageId: rfc, status: "pending" }).returning(); }
+  try { [row] = await c.db.insert(gmailSends).values({ workspaceId: c.ws, draftId: d.id, versionId: v.id, prospectId: p.id, contentHash: hash, recipient: to, rfcMessageId: rfc, status: "pending", openToken, tracked: !!openToken }).returning(); }
   catch { throw new DomainError("conflict", "A send for this draft is already in progress."); }
   let res: Response;
-  try { res = await f(`${API}/messages/send`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ raw: buildRaw({ from: account, to, subject: v.subject ?? "", body: v.body, messageId: rfc }) }), signal: AbortSignal.timeout(30_000) }); }
+  try { res = await f(`${API}/messages/send`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ raw: buildRaw({ from: account, to, subject: v.subject ?? "", body: v.body, messageId: rfc, html: openToken ? htmlWithPixel(v.body, pixelUrl(openToken, env)) : undefined }) }), signal: AbortSignal.timeout(30_000) }); }
   catch { await c.db.update(gmailSends).set({ status: "uncertain", error: "No response from Gmail", updatedAt: new Date() }).where(eq(gmailSends.id, row.id)); throw new DomainError("conflict", "No response from Gmail – the message may or may not have been sent. Use “Check send status” before retrying."); }
   if (res.ok) { const j = (await res.json()) as { id: string; threadId: string }; await markSent(c, row.id, j); await afterSent(c, row.id); return { status: "sent", gmailMessageId: j.id, gmailThreadId: j.threadId, checks }; }
   if (res.status >= 500 || res.status === 408) { await c.db.update(gmailSends).set({ status: "uncertain", error: `Gmail ${res.status}`, updatedAt: new Date() }).where(eq(gmailSends.id, row.id)); throw new DomainError("conflict", "Gmail reported an error – the message may or may not have been sent. Use “Check send status” before retrying."); }
@@ -144,7 +151,7 @@ const addrOf = (h: string) => (/<([^>]+)>/.exec(h)?.[1] ?? h).trim().toLowerCase
 
 /** Import replies ONLY from threads of messages this app sent, only from the recipient's own address, de-duplicated by Gmail message id. Auto-replies/bounces are skipped. Opt-outs suppress the contact. Never replies. */
 export async function syncReplies(c: Ctx, env: NodeJS.ProcessEnv = process.env, f: F = fetch) {
-  const { token, account } = await accessToken(c, env, f); const out = { threads: 0, imported: 0, duplicates: 0, skipped: 0, optOuts: 0 };
+  const { token, account } = await accessToken(c, env, f); const out = { threads: 0, imported: 0, duplicates: 0, skipped: 0, optOuts: 0, bounces: 0, autoReplies: 0 };
   const sends = await c.db.select().from(gmailSends).where(and(eq(gmailSends.workspaceId, c.ws), eq(gmailSends.status, "sent"))).orderBy(desc(gmailSends.sentAt)).limit(100);
   const byThread = new Map<string, typeof sends[number]>(); for (const s of sends) if (s.gmailThreadId && !byThread.has(s.gmailThreadId)) byThread.set(s.gmailThreadId, s);
   for (const [threadId, s] of byThread) {
@@ -152,13 +159,19 @@ export async function syncReplies(c: Ctx, env: NodeJS.ProcessEnv = process.env, 
     const th = (await r.json()) as { messages?: GMsg[] };
     for (const m of th.messages ?? []) {
       const from = addrOf(hdr(m, "from")); if (from === account || m.labelIds?.includes("SENT")) continue;
-      if (from !== s.recipient || /mailer-daemon|postmaster/.test(from) || (!!hdr(m, "auto-submitted") && hdr(m, "auto-submitted").toLowerCase() !== "no") || /bulk|auto_reply|junk/i.test(hdr(m, "precedence"))) { out.skipped++; continue; }
       const ext = `gmail:${m.id}`; const [seen] = await c.db.select({ id: conversationMessages.id }).from(conversationMessages).where(and(eq(conversationMessages.workspaceId, c.ws), eq(conversationMessages.externalId, ext))); if (seen) { out.duplicates++; continue; }
-      const body = textOf(m.payload).trim(); if (!body) { out.skipped++; continue; }
-      const when = new Date(Math.min(Number(m.internalDate ?? Date.now()), Date.now()));
-      const msg = await addMessage(c, { prospectId: s.prospectId, channel: "email", kind: "reply", body, occurredAt: when }, { externalId: ext, externalThreadId: threadId });
-      if (!msg) { out.duplicates++; continue; } out.imported++;
-      if (detectOptOut(body)) { await suppressProspect(c, s.prospectId, { reason: "Opt-out detected in a Gmail reply", source: "gmail_reply" }); out.optOuts++; }
+      const subject = hdr(m, "subject"); const body = textOf(m.payload).trim(); const when = new Date(Math.min(Number(m.internalDate ?? Date.now()), Date.now())); const meta = { externalId: ext, externalThreadId: threadId };
+      const bn = detectBounce(from, subject, body);
+      if (bn.bounce) {   // delivery failure for OUR message in this thread: tracked, never a human response
+        const msg = await addMessage(c, { prospectId: s.prospectId, channel: "email", kind: "bounce", body: body || subject || "Delivery failure notice", occurredAt: when }, { ...meta, responseClass: "bounce", classSource: "rule" }); if (!msg) { out.duplicates++; continue; }
+        await c.db.update(gmailSends).set({ bouncedAt: when, bounceHard: bn.hard, updatedAt: new Date() }).where(eq(gmailSends.id, s.id)); out.bounces++;
+        if (bn.hard) await suppressProspect(c, s.prospectId, { reason: "Email address bounced (permanent failure)", source: "gmail_bounce" }); continue;
+      }
+      if (from !== s.recipient) { out.skipped++; continue; }
+      if (!body) { out.skipped++; continue; }
+      if (detectAutoReply((n) => hdr(m, n), subject)) { const msg = await addMessage(c, { prospectId: s.prospectId, channel: "email", kind: "auto_reply", body, occurredAt: when }, { ...meta, responseClass: "automatic_reply", classSource: "rule" }); if (msg) out.autoReplies++; else out.duplicates++; continue; }
+      const msg = await addMessage(c, { prospectId: s.prospectId, channel: "email", kind: "reply", body, occurredAt: when }, meta);   // an opt-out is detected and suppressed inside addMessage
+      if (!msg) { out.duplicates++; continue; } out.imported++; if (msg.responseClass === "opt_out") out.optOuts++;
     }
   }
   return out;

@@ -69,7 +69,7 @@ function SentDialog({ d, open, onClose }: { d: DraftView; open: boolean; onClose
 }
 
 function GmailDialog({ d, onClose }: { d: DraftView; onClose: () => void }) {
-  const a = useAction(); const chk = useAction(); const [info, setInfo] = useState<{ to: string | null; subject: string | null; body: string; hash: string; dryRun: boolean; connected: boolean; account: string | null; lastStatus: string | null } | null>(null); const [ok, setOk] = useState(false); const [done, setDone] = useState<string | null>(null);
+  const a = useAction(); const chk = useAction(); const [info, setInfo] = useState<{ to: string | null; subject: string | null; body: string; hash: string; dryRun: boolean; connected: boolean; account: string | null; lastStatus: string | null; tracking: boolean } | null>(null); const [ok, setOk] = useState(false); const [done, setDone] = useState<string | null>(null);
   useEffect(() => { void gmailSendInfoAction(d.id).then((r) => { if (r.ok) setInfo(r.data); }); }, [d.id]);
   const blocked = !info || !info.to || (!info.dryRun && !info.connected) || info.lastStatus === "sent";
   return (
@@ -79,6 +79,7 @@ function GmailDialog({ d, onClose }: { d: DraftView; onClose: () => void }) {
           <div className="space-y-3 text-[13px]">
             {info.dryRun ? <p className="rounded-md bg-warning-soft p-2.5 text-xs"><b>DRY_RUN is on.</b> All safety checks run, but nothing is delivered. Set DRY_RUN=false on the server to send for real.</p> : !info.connected ? <p className="rounded-md bg-danger-soft p-2.5 text-xs text-danger">Gmail is not connected. Connect it in Settings → Integrations.</p> : <p className="rounded-md bg-warning-soft p-2.5 text-xs"><b>This will send a real email</b> from {info.account}.</p>}
             <div className="space-y-1 rounded-md border border-border p-3"><div><span className="text-muted">To </span><b>{info.to ?? "no email address"}</b></div><div><span className="text-muted">Subject </span><b>{info.subject}</b></div><pre className="whitespace-pre-wrap font-sans text-[13px]">{info.body}</pre></div>
+            {info.tracking && <p className="rounded-md bg-subtle p-2.5 text-xs">Open tracking is on: this email includes a tiny tracking image (estimates only; no IP or device data is stored).</p>}
             {info.lastStatus === "uncertain" && <p className="rounded-md bg-warning-soft p-2.5 text-xs">An earlier attempt has an unknown outcome. <Button size="sm" disabled={chk.pending} onClick={() => void chk.run(() => checkSendStatusAction(d.id), { onOk: (r) => setDone(r.settled ? "Status checked with Gmail." : "Nothing to check.") })}>Check send status</Button> before retrying.</p>}
             {info.lastStatus === "sent" && <p className="text-xs text-success">This exact message was already sent.</p>}
             <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={ok} onChange={(e) => setOk(e.target.checked)} />I have reviewed this exact message and recipient and want to {info.dryRun ? "run the send checks" : "send it now"}.</label>

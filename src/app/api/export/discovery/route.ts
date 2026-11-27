@@ -3,6 +3,7 @@ import { companies, conversationMessages, conversations, discoveryFindings, outr
 import { getContext } from "@/server/db/context";
 import { toCsv } from "@/lib/crm/csv-export";
 import { csvResponse, guarded } from "@/server/export-response";
+import { exportCsv } from "@/server/conversations/exports";
 
 export const dynamic = "force-dynamic";
 const COLS = {
@@ -13,7 +14,9 @@ const COLS = {
 } as const;
 /** Simple CSV exports (workspace-scoped, formula-injection-safe). Export is not sending. */
 export async function GET(req: Request) {
-  const c = await getContext(); const type = (new URL(req.url).searchParams.get("type") ?? "") as keyof typeof COLS; if (!COLS[type]) return new Response("Unknown export", { status: 400 });
+  const c = await getContext(); const url = new URL(req.url); const type = (url.searchParams.get("type") ?? "") as keyof typeof COLS;
+  if (type === ("metrics" as string) || type === ("questions" as string) || type === ("insights" as string)) { const g = (k: string) => url.searchParams.get(k) || undefined; return guarded(c.ws, async () => csvResponse(await exportCsv(c, type as unknown as "metrics", { industry: g("industry"), designation: g("designation"), channel: g("channel"), strategy: g("strategy"), from: g("from"), to: g("to"), sim: g("sim") === "1" }), `gtm-${type}`)); }
+  if (!COLS[type]) return new Response("Unknown export", { status: 400 });
   return guarded(c.ws, async () => {
     let rows: Record<string, unknown>[] = [];
     if (type === "contacts") rows = (await c.db.select({ p: prospects, co: companies.name }).from(prospects).leftJoin(companies, eq(companies.id, prospects.companyId)).where(eq(prospects.workspaceId, c.ws))).map((r) => ({ name: r.p.displayName, email: r.p.email, company: r.co, designation: r.p.designation, status: r.p.engagementStatus, linkedin: r.p.linkedinUrl }));

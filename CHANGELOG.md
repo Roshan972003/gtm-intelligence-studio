@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 – Outreach tracking & analytics (2026-11-27)
+### Added
+- Gmail sync records bounces (hard bounces suppress the address), automatic replies and opt-outs separately from human replies; response classes (11) stored per message (rules for bounce/auto-reply/opt-out, Gemini for the rest) and question-level answers mapped to configured discovery questions (verbatim quote required), all inside the existing single analysis call + cache.
+- Insights: outreach funnel, unique human reply / discovery answer / actionable / bounce / opt-out rates (unique contacted prospects as denominators), response time, weekly trend, industry/designation/strategy/channel/subject comparisons (observational, n shown), question-level table, missing-data panel, clickable charts with drill-down to verbatim responses, filters, CSV exports (metrics, questions, insights).
+- AI Chat uses outreach metrics, verbatim responses and question coverage; charts are drawn from stored data by series name only.
+- Optional open tracking (off by default; needs OPEN_TRACKING_BASE_URL over HTTPS; opaque token, timestamp + counter only; labelled estimate).
+
 ## 0.6.0 – Integrations: Apollo, Gmail, grounded discovery (2026-11-27)
 ### Added
 - Apollo find-contacts (free search, credit-confirmed email reveal, caching, suppression, no phone/waterfall), Gmail OAuth (encrypted tokens), guarded Send via Gmail (DRY_RUN default), reply sync with de-duplication and opt-out suppression, optional Gemini Google Search grounding for source discovery, Settings → Integrations.

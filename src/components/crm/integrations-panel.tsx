@@ -2,13 +2,13 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
-import { disconnectGmailAction, testApolloAction, testGeminiAction } from "@/app/actions/integrations";
+import { disconnectGmailAction, setOpenTrackingAction, testApolloAction, testGeminiAction } from "@/app/actions/integrations";
 import { ErrorNote, useAction } from "./use-action";
 
-type Props = { gemini: { selected: string; model: string | null; geminiKeyConfigured: boolean }; apolloConfigured: boolean; gmail: { configured: boolean; connected: boolean; needsReconnect: boolean; account: string | null; dryRun: boolean }; notice?: string | null };
+type Props = { gemini: { selected: string; model: string | null; geminiKeyConfigured: boolean }; apolloConfigured: boolean; gmail: { configured: boolean; connected: boolean; needsReconnect: boolean; account: string | null; dryRun: boolean }; tracking: { enabled: boolean; available: boolean }; notice?: string | null };
 
-export function IntegrationsPanel({ gemini, apolloConfigured, gmail, notice }: Props) {
-  const t = useAction(); const g = useAction(); const d = useAction(); const [res, setRes] = useState<Record<string, string>>({});
+export function IntegrationsPanel({ gemini, apolloConfigured, gmail, tracking, notice }: Props) {
+  const t = useAction(); const g = useAction(); const o = useAction(); const d = useAction(); const [res, setRes] = useState<Record<string, string>>({});
   const row = (name: string, badge: React.ReactNode, detail: React.ReactNode, actions: React.ReactNode) => <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3"><div className="space-y-0.5"><div className="flex items-center gap-2 text-[13px] font-medium">{name}{badge}</div><div className="text-xs text-muted">{detail}</div></div><div className="flex flex-wrap items-center gap-2">{actions}</div></div>;
   return (
     <Card className="divide-y divide-border" data-testid="integrations">
@@ -21,7 +21,8 @@ export function IntegrationsPanel({ gemini, apolloConfigured, gmail, notice }: P
       {row("Gmail (send & read replies)", <Badge tone={gmail.connected ? "success" : gmail.needsReconnect ? "danger" : "warning"}>{gmail.connected ? `Connected${gmail.account ? ` · ${gmail.account}` : ""}` : gmail.needsReconnect ? "Reconnect needed" : gmail.configured ? "Not connected" : "Not configured"}</Badge>,
         <>Sending is <b>{gmail.dryRun ? "OFF (DRY_RUN is on) – sends are checked but not delivered" : "ON (DRY_RUN=false)"}</b>. Scopes: send + read. Every send needs your confirmation.</>,
         <>{gmail.connected ? <Button size="sm" disabled={d.pending} onClick={() => void d.run(() => disconnectGmailAction())}>Disconnect</Button> : <a href="/api/integrations/gmail/start" className={`rounded-md border border-border px-2.5 py-1 text-xs ${gmail.configured ? "hover:bg-subtle" : "pointer-events-none opacity-50"}`}>Connect Gmail</a>}</>)}
-      <ErrorNote error={t.error ?? g.error ?? d.error} />
+      {row("Email open tracking (optional)", <Badge tone={tracking.enabled && tracking.available ? "success" : "neutral"}>{!tracking.available ? "Unavailable" : tracking.enabled ? "On (estimates)" : "Off"}</Badge>, !tracking.available ? "Needs OPEN_TRACKING_BASE_URL: a public HTTPS address that reaches this app. Without it no tracking image is ever added." : "Adds a tiny image with an opaque id to emails sent via Gmail. Opens are estimates (mail apps may pre-load or block images). No IP, location or device data is stored.", <Button size="sm" disabled={o.pending || !tracking.available} onClick={() => void o.run(() => setOpenTrackingAction(!tracking.enabled))}>{tracking.enabled ? "Turn off" : "Turn on"}</Button>)}
+      <ErrorNote error={t.error ?? g.error ?? d.error ?? o.error} />
       <details className="px-4 py-3 text-xs text-muted"><summary className="cursor-pointer">Setup (environment variables)</summary>
         <pre className="mt-2 overflow-x-auto rounded bg-subtle p-2 text-[11px]">{`# .env.local, then restart the server
 GEMINI_API_KEY=…            GEMINI_MODEL=gemini-3-flash-preview
@@ -29,6 +30,7 @@ APOLLO_API_KEY=…            # Apollo → Settings → Integrations → API
 GOOGLE_CLIENT_ID=…  GOOGLE_CLIENT_SECRET=…   # Google Cloud OAuth "Web" client
 #  redirect URI: <this app's address>/api/integrations/gmail/callback
 INTEGRATION_ENCRYPTION_KEY=<long random string>   # required outside local dev
+OPEN_TRACKING_BASE_URL=https://…  # optional; public HTTPS address of this app (open tracking)
 DRY_RUN=false               # ONLY when you want real sending`}</pre></details>
     </Card>
   );

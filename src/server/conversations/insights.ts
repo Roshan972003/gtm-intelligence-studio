@@ -12,7 +12,7 @@ const top = (m: Map<string, Set<string>>, n = 8) => [...m.entries()].map(([label
  * so one verbose person cannot inflate a finding. Simulated (mock) findings are excluded unless explicitly included.
  */
 export async function insights(c: Ctx, f: InsightFilters = {}) {
-  const sent = await c.db.selectDistinct({ id: outreachEvents.prospectId }).from(outreachEvents).where(and(eq(outreachEvents.workspaceId, c.ws), eq(outreachEvents.type, "manually_sent")));
+  const sent = await c.db.selectDistinct({ id: outreachEvents.prospectId }).from(outreachEvents).where(and(eq(outreachEvents.workspaceId, c.ws), inArray(outreachEvents.type, ["manually_sent", "gmail_sent"])));
   const sentMsg = await c.db.selectDistinct({ id: conversations.prospectId }).from(conversationMessages).innerJoin(conversations, eq(conversations.id, conversationMessages.conversationId)).where(and(eq(conversationMessages.workspaceId, c.ws), eq(conversationMessages.kind, "sent")));
   const rep = await c.db.selectDistinct({ id: conversations.prospectId }).from(conversationMessages).innerJoin(conversations, eq(conversations.id, conversationMessages.conversationId)).where(and(eq(conversationMessages.workspaceId, c.ws), inArray(conversationMessages.kind, ["reply", "transcript"])));
   const contactedIds = new Set([...sent, ...sentMsg].map((x) => x.id)); const respondentIds = new Set(rep.map((x) => x.id));
