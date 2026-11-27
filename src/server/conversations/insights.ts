@@ -29,7 +29,7 @@ export async function insights(c: Ctx, f: InsightFilters = {}) {
   const industries = [...new Set(people.map((p) => p.industry).filter(Boolean))] as string[]; const designations = [...new Set(people.map((p) => p.designation).filter(Boolean))] as string[];
   return {
     counts: { companiesContacted: new Set(contacted.map((id) => info.get(id)!.companyId).filter(Boolean)).size, prospectsContacted: contacted.length, respondents: respondents.length, analysedRespondents: analysed.size, meaningful: meaningful.size },
-    replyRate: { respondents: linked.length, contacted: contacted.length, unlinked, pct: contacted.length ? Math.round((linked.length / contacted.length) * 100) : null, definition: "Unique recorded-as-contacted people who replied ÷ unique people you recorded as contacted. Manual records only." },
+    replyRate: { respondents: linked.length, contacted: contacted.length, unlinked, pct: contacted.length ? Math.round((linked.length / contacted.length) * 100) : null, definition: "Unique recorded-as-contacted people who replied ÷ unique people you recorded as contacted. Counts recorded sends (Gmail or logged manually)." },
     pain: themes(["pain_point"]), tools: themes(["tool"]), features: themes(["feature_request"]), barriers: themes(["trust_concern", "objection"]), automation: themes(["automation_opportunity"]), manual: themes(["manual_task"]), opportunities: themes(["unmet_need", "feature_request", "automation_opportunity"]),
     byIndustry: group("industry"), byDesignation: group("designation"), industries, designations, hiddenSimulated: hiddenSim, drill, drillLabel: f.category ? CATEGORY_LABELS[f.category as Category] : null, categories: CATEGORIES,
   };
