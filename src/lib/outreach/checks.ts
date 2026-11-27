@@ -36,6 +36,8 @@ const SELF_CLAUSE = /\b(i('m| am)|we('re| are)|my|our)\b/i; const IDENTITY_MARK 
 const senderClausesOk = (s: string, profile: string) => { const cl = s.split(/\s*(?:,|;|—|–|\band\b|\bbut\b)\s*/i).map((x) => x.trim()).filter(Boolean).filter((x) => SELF_CLAUSE.test(x) && IDENTITY_MARK.test(x)); return cl.every((x) => overlap(x, profile) >= 0.6); };
 /** Honest disclosures that deny a product exist are not product claims. */
 const NO_PRODUCT = /\b(haven'?t|have not|hasn'?t|nothing (is |has been )?(built|for sale|live)|not (selling|building a|pitching)|no (product|pitch)|(research|discovery|exploration|early|idea) (phase|stage)|still (figuring|working out|exploring|learning)|just (exploring|learning|listening))\b/i;
+/** "We're curious how you manage campaigns" is a question about them, not a claim about them. A sentence that also leads with a noticed/read fact is still checked as a factual claim. */
+const EMBEDDED_Q = /\b(curious|wonder(ing)?|want to (know|hear|learn|understand)|trying to (learn|understand|figure out)|interested in (learning|hearing|knowing)|would (love|like) to (know|hear|learn|understand)|hoping to (learn|hear|understand)|looking to (learn|understand))\b[^.!?]*\b(how|what|whether|if|which|who|where|when)\b/i; const FACT_LEAD = /\b(noticed|saw|read|came across|heard|learned|found that|see that)\b/i;
 const CLOSING = /^(best( regards| wishes)?|regards|kind regards|warm regards|thanks|thank you|many thanks|cheers|warmly|sincerely|take care|appreciate (it|your time))[,.! ]*$/i;
 const HEDGE = /\b(may|might|could|wonder(ing)?|curious|imagine|suspect|guess|perhaps|possibly|if (that|this|it))\b/i;
 const ASSUMES_PROBLEM = /\b(you('re| are) (struggling|losing|wasting|behind|frustrated)|your (pain|struggle|problem|bottleneck) (is|with)|must be (frustrat|difficult|hard|painful)|i know (you|how)|you (need|can'?t|don'?t have))\b/i;
@@ -123,7 +125,7 @@ export function analyseDraft(i: CheckInput): Analysis {
   // ---- claim mapping ----
   const mappings: ClaimMapping[] = []; const used = new Set<string>(); const product = i.businessText.trim(); const allowedEntities = new Set([i.recipient.companyName, i.recipient.displayName, ...(i.recipient.displayName?.split(/\s+/) ?? []), sender?.name, sender?.organisation, ...(sender?.name.split(/\s+/) ?? [])].filter(Boolean).flatMap((x) => normalizeForMatch(x!).split(/\s+/)));
   for (const raw of sections.main.flatMap(sentencesOf)) {
-    const s = raw; const isQ = s.endsWith("?");
+    const s = raw; const isQ = s.endsWith("?") || (EMBEDDED_Q.test(s) && !FACT_LEAD.test(s));
     const claim = i.claims.find((c) => { const e = normalizeForMatch(c.excerpt); const n = normalizeForMatch(s); return n.includes(e) || e.includes(n) || overlap(c.excerpt, s) >= 0.7; });
     let type: ClaimType | "question" = isQ ? "question" : claim?.type ?? "general";
     const factualish = !isQ && (FACTUAL.test(s) || /\d/.test(s) || mentionsEntity(s, allowedEntities));

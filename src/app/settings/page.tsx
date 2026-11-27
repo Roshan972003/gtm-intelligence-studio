@@ -34,7 +34,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   ];
   return (
     <div className="space-y-5">
-      <div><h2 className="text-lg font-semibold tracking-tight">Settings</h2><p className="max-w-2xl text-[13px] text-muted">Runtime configuration comes from environment variables and is never exposed to the browser. Custom fields and the suppression list are managed here.</p></div>
+      <div><h2 className="text-3xl font-light tracking-tight sm:text-4xl">Settings</h2><p className="max-w-2xl text-[13px] text-muted">Runtime configuration comes from environment variables and is never exposed to the browser. Custom fields and the suppression list are managed here.</p></div>
       <Card className="divide-y divide-border">{rows.map(([k, env, v]) => <div key={k} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"><div><div className="text-[13px] font-medium">{k}</div><code className="font-mono text-[11px] text-muted">{env}</code></div>{v}</div>)}</Card>
       <IntegrationsPanel gemini={provider} apolloConfigured={Boolean(process.env.APOLLO_API_KEY)} hunterConfigured={Boolean(process.env.HUNTER_API_KEY)} serperConfigured={Boolean(process.env.SERPER_API_KEY || process.env.SERPAPI_API_KEY)} gmail={await gmailStatus(c)} tracking={await openTrackingState(c)} notice={sp.gmail === "connected" ? "Gmail connected." : sp.gmail === "denied" ? "Gmail sign-in was cancelled." : sp.gmail === "error" ? `Gmail sign-in failed: ${sp.msg ?? ""}` : null} />
       <AiSettings status={provider} settings={research} />

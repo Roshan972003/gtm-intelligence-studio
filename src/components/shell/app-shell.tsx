@@ -53,7 +53,7 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
         const active = n === current;
         return (
           <Link key={n.href} href={n.href} title={collapsed ? n.label : undefined} aria-current={active ? "page" : undefined}
-            className={cn("group flex h-9 items-center gap-2.5 rounded-xl px-3 text-[13.5px] transition-colors", active ? "bg-primary-soft font-medium text-primary" : "text-muted hover:bg-foreground/5 hover:text-foreground", collapsed && "lg:justify-center lg:px-0")}>
+            className={cn("group flex h-10 items-center gap-3 rounded-2xl px-3.5 text-[13.5px] transition-all", active ? "nav-active font-medium" : "text-muted hover:bg-foreground/5 hover:text-foreground", collapsed && "lg:justify-center lg:px-0")}>
             <n.icon className="h-4 w-4 shrink-0" />
             <span className={cn("flex-1 truncate", collapsed && "lg:hidden")}>{n.label}</span>
             {n.status === "planned" && <span className={cn("rounded bg-subtle px-1 text-[10px] text-muted", collapsed && "lg:hidden")}>Soon</span>}
@@ -66,20 +66,20 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
   return (
     <div className="flex min-h-dvh">
       {mobileOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden />}
-      <aside className={cn("glass fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-border transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:transition-[width]", mobileOpen ? "translate-x-0" : "-translate-x-full", collapsed && "lg:w-[52px]")}>
-        <div className={cn("flex h-12 items-center gap-2 border-b border-border px-3", collapsed && "lg:justify-center lg:px-0")}>
-          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary text-[12px] font-bold text-primary-fg shadow-sm" aria-hidden>{brandName.charAt(0)}</div>
+      <aside className={cn("glass fixed inset-y-3 left-3 z-40 flex w-64 flex-col rounded-[2rem] border border-border shadow-[var(--shadow-card)] transition-transform lg:sticky lg:top-3 lg:m-3 lg:h-[calc(100dvh-1.5rem)] lg:translate-x-0 lg:transition-[width]", mobileOpen ? "translate-x-0" : "-translate-x-[115%]", collapsed && "lg:w-[68px]")}>
+        <div className={cn("flex h-16 items-center gap-2.5 border-b border-border px-4", collapsed && "lg:justify-center lg:px-0")}>
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent text-[13px] font-bold text-accent-fg shadow-sm" aria-hidden>{brandName.charAt(0)}</div>
           <span className={cn("truncate text-[13px] font-semibold", collapsed && "lg:hidden")}>{brandName}</span>
         </div>
         {nav}
-        <div className="border-t border-border p-2">
+        <div className="border-t border-border p-3">
           <Button variant="ghost" size="sm" className={cn("hidden w-full justify-start lg:flex", collapsed && "lg:justify-center")} onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <><PanelLeftClose className="h-4 w-4" /><span>Collapse</span></>}
           </Button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border px-3 sm:px-5">
+        <header className="glass sticky top-3 z-20 mx-3 mt-3 flex h-14 items-center gap-2 rounded-full border border-border px-3 shadow-[var(--shadow-card)] sm:px-5 lg:ml-0">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu className="h-4 w-4" /></Button>
           <h1 className="truncate text-[15px] font-semibold tracking-tight">{current?.label ?? "Not found"}</h1>
           <div className="ml-auto flex items-center gap-2">
@@ -92,7 +92,7 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
             <ThemeToggle />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:pr-5">{children}</main>
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onQuickAdd={quickAdd.open} />
     </div>

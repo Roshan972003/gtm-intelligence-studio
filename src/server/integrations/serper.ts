@@ -29,7 +29,7 @@ async function webSearch(i: { query: string; num: number; page: number; country?
 
 export const CompanySearchInput = z.object({ query: z.string().trim().min(3, "Describe the companies to find (at least 3 characters)").max(200), country: z.string().trim().length(2).optional(), num: z.number().int().min(5).max(20).default(10), page: z.number().int().min(1).max(5).default(1), refresh: z.boolean().optional() });
 export type CompanyCandidate = { domain: string; name: string; url: string; snippet: string; status: "new" | "in_crm"; companyId: string | null };
-const nameFrom = (title: string, domain: string) => { const t = title.split(/\s[|\-–—:·]\s/)[0].trim(); return t.length >= 2 && t.length <= 60 ? t : domain.split(".")[0].replace(/^./, (x) => x.toUpperCase()); };
+const nameFrom = (title: string, domain: string) => { const parts = title.replace(/^(welcome to|home|about( us)?)\b\s*[:|\-–—]*\s*/i, "").split(/\s[|\-–—:·]\s/).map((x) => x.trim()).filter((x) => x && !/^(home|about( us)?|welcome)$/i.test(x)); const t = parts[0] ?? ""; return t.length >= 2 && t.length <= 60 ? t : domain.split(".")[0].replace(/^./, (x) => x.toUpperCase()); };
 
 /** SerpApi has a free account endpoint (does not use a search); Serper has none, so its first search is the test. */
 export async function testSearch(env: NodeJS.ProcessEnv = process.env, f: F = fetch) {

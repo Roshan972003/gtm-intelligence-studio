@@ -3,52 +3,58 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Ceramic Light: neutral grayscale; colour is reserved for the primary action and four semantic states */
-  --background: #f5f5f7;
-  --foreground: #1d1d1f;
-  --surface: #ffffff;
-  --subtle: #f0f0f3;
-  --muted-foreground: #6e6e73;
-  --border: rgb(0 0 0 / 0.07);
-  --border-strong: rgb(0 0 0 / 0.13);
-  --primary: #0071e3;
+  /* Ceramic Light: warm neutral canvas, frosted white panels, ink buttons, one lime signature accent */
+  --background: #f3f2ee;
+  --foreground: #0e0f12;
+  --surface: rgb(255 255 255 / 0.86);
+  --subtle: rgb(15 16 20 / 0.045);
+  --muted-foreground: #686a72;
+  --border: rgb(15 16 20 / 0.07);
+  --border-strong: rgb(15 16 20 / 0.14);
+  --primary: #0e0f12;
   --primary-foreground: #ffffff;
-  --primary-soft: #e8f1fd;
-  --success: #248a3d;
-  --success-soft: #eaf7ee;
-  --warning: #b25000;
-  --warning-soft: #fff4e5;
+  --primary-soft: #eaf7c6;
+  --accent: #bdf23a;
+  --accent-foreground: #101a00;
+  --success: #1c8a3a;
+  --success-soft: #e4f6e8;
+  --warning: #a35200;
+  --warning-soft: #fff1dc;
   --danger: #d70015;
-  --danger-soft: #ffebea;
-  --ring: rgb(0 113 227 / 0.4);
-  --radius: 0.75rem;
-  --glass: rgb(255 255 255 / 0.78);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.04);
+  --danger-soft: #ffe8ea;
+  --ring: rgb(110 160 0 / 0.5);
+  --radius: 0.875rem;
+  --glass: rgb(255 255 255 / 0.62);
+  --shadow-card: 0 1px 2px rgb(14 15 18 / 0.04), 0 12px 32px rgb(14 15 18 / 0.05);
   --highlight: none;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ambient: radial-gradient(60rem 36rem at 8% -8%, rgb(205 245 110 / 0.38), transparent 60%), radial-gradient(52rem 34rem at 98% 0%, rgb(190 175 255 / 0.30), transparent 58%), radial-gradient(48rem 30rem at 60% 108%, rgb(255 205 160 / 0.30), transparent 60%);
 }
 .dark {
-  /* Obsidian Pro Dark: elevated surfaces with a 1px specular top edge */
-  --background: #0a0a0c;
-  --foreground: #f5f5f7;
-  --surface: #141417;
-  --subtle: #1d1d21;
-  --muted-foreground: #98989f;
+  /* Obsidian Pro Dark: deep ink with teal and lime glows, glass panels with a specular edge */
+  --background: #07090a;
+  --foreground: #f1f4f2;
+  --surface: rgb(20 25 24 / 0.78);
+  --subtle: rgb(255 255 255 / 0.06);
+  --muted-foreground: #8d9893;
   --border: rgb(255 255 255 / 0.08);
   --border-strong: rgb(255 255 255 / 0.16);
-  --primary: #2997ff;
-  --primary-foreground: #ffffff;
-  --primary-soft: rgb(41 151 255 / 0.16);
-  --success: #30d158;
-  --success-soft: rgb(48 209 88 / 0.15);
+  --primary: #c4f43a;
+  --primary-foreground: #0b1300;
+  --primary-soft: rgb(196 244 58 / 0.14);
+  --accent: #c4f43a;
+  --accent-foreground: #0b1300;
+  --success: #3dd16a;
+  --success-soft: rgb(61 209 106 / 0.15);
   --warning: #ffb340;
   --warning-soft: rgb(255 179 64 / 0.15);
-  --danger: #ff6961;
-  --danger-soft: rgb(255 105 97 / 0.15);
-  --ring: rgb(41 151 255 / 0.5);
-  --glass: rgb(20 20 23 / 0.72);
-  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.03);
-  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --danger: #ff6b63;
+  --danger-soft: rgb(255 107 99 / 0.15);
+  --ring: rgb(196 244 58 / 0.5);
+  --glass: rgb(16 21 20 / 0.66);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.03), 0 18px 40px rgb(0 0 0 / 0.35);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.09);
+  --ambient: radial-gradient(54rem 34rem at 92% -6%, rgb(24 150 120 / 0.34), transparent 60%), radial-gradient(44rem 30rem at -4% 104%, rgb(140 210 40 / 0.16), transparent 60%), radial-gradient(40rem 26rem at 50% 40%, rgb(80 60 160 / 0.14), transparent 62%);
 }
 
 @theme inline {
@@ -62,6 +68,8 @@
   --color-primary: var(--primary);
   --color-primary-fg: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-foreground);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -71,11 +79,11 @@
   --color-ring: var(--ring);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1.125rem;
-  --radius-2xl: 1.5rem;
+  --radius-sm: 0.625rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 1.875rem;
   --shadow-card: var(--shadow-card);
   --default-transition-duration: 200ms;
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
@@ -84,7 +92,7 @@
 * { border-color: var(--border); }
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
-body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+body { background: var(--background) var(--ambient) fixed; color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 h1, h2, h3 { letter-spacing: -0.02em; }
 /* metrics, counters and table columns align digit-for-digit */
 table, kbd, .tabular, [data-metric] { font-variant-numeric: tabular-nums; }
@@ -104,3 +112,22 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .skeleton { background: linear-gradient(90deg, var(--subtle) 25%, var(--border) 50%, var(--subtle) 75%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; border-radius: 6px; }
+
+/* ---- design system v2 utilities ---- */
+.glass-card { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card), var(--highlight); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
+/* dark hero card: ink gradient with a lime glow rising from the bottom edge */
+.hero-card { position: relative; overflow: hidden; color: #f5f7f4; border: 1px solid rgb(255 255 255 / 0.08); border-radius: 2rem; background: radial-gradient(120% 70% at 50% 135%, rgb(190 255 60 / 0.5), transparent 62%), linear-gradient(165deg, #0b0e0c 0%, #101712 100%); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.08); }
+.hero-sub { border-radius: 1.4rem; border: 1px solid rgb(255 255 255 / 0.1); background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.03)); }
+.hero-card .text-muted { color: rgb(245 247 244 / 0.62); }
+.stat { font-weight: 300; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+/* signature AI orb */
+.orb { border-radius: 9999px; background: radial-gradient(circle at 32% 28%, #f6ffc6 0%, #c9f43a 28%, #34d399 58%, #0f766e 82%, #052e2b 100%); box-shadow: 0 0 60px rgb(190 245 60 / 0.45), 0 0 120px rgb(52 211 153 / 0.25), inset -12px -16px 30px rgb(0 40 30 / 0.45), inset 8px 10px 22px rgb(255 255 255 / 0.35); animation: orbfloat 7s ease-in-out infinite; }
+@keyframes orbfloat { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-6px) scale(1.015); } }
+.icon-chip { display: grid; place-items: center; height: 2.25rem; width: 2.25rem; border-radius: 0.875rem; background: var(--subtle); color: var(--foreground); }
+.nav-active { background: linear-gradient(100deg, #0b0c0e 55%, rgb(140 225 40 / 0.75) 130%); color: #fff; box-shadow: 0 8px 22px rgb(60 100 0 / 0.25); }
+.dark .nav-active { background: linear-gradient(100deg, rgb(196 244 58 / 0.22), rgb(196 244 58 / 0.06)); color: var(--primary); box-shadow: inset 0 0 0 1px rgb(196 244 58 / 0.28); }
+.pill-input { border-radius: 9999px; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 9999px; border: 3px solid transparent; background-clip: content-box; }
+@media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+
+.dark .hero-card { border-color: rgb(255 255 255 / 0.13); background: radial-gradient(90% 60% at 88% -12%, rgb(30 170 140 / 0.38), transparent 60%), radial-gradient(120% 70% at 50% 140%, rgb(190 255 60 / 0.55), transparent 62%), linear-gradient(165deg, #0e1613 0%, #0a100e 100%); }

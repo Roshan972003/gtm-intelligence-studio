@@ -102,6 +102,12 @@ describe("soft quality warnings and personalisation test", () => {
     expect(run("We haven't built anything yet and I'm just listening. How do you plan campaigns?")).not.toContain("unsupported_product_claim");
     expect(run("We've built a platform that plans campaigns for you. How do you plan yours?")).toContain("unsupported_product_claim");
   });
+  it("an embedded question about the reader is not a factual claim, but a noticed-fact lead still is", () => {
+    const run = (mid: string) => ids(analyseDraft(base({ body: body(mid) })), "hard");
+    expect(run("We're curious how you manage campaigns and track and analyze results, since we want to hear about your pain points.")).not.toContain("unsupported_factual_claim");
+    expect(run("We're trying to understand how you use a marketing CRM today.")).not.toContain("unsupported_factual_claim");
+    expect(run("I noticed you recently opened two new offices and I'm curious how you manage campaigns across them.")).toContain("unsupported_factual_claim");   // the factual lead is still checked
+  });
   it("withSignature never doubles the sign-off when the configured signature already starts with one", () => {
     expect(withSignature("Hi Sam,\n\nPara.\n\nThanks,", "Thanks,\n\nRoshan\nCo-founder")).toBe("Hi Sam,\n\nPara.\n\nThanks,\n\nRoshan\nCo-founder"); expect(withSignature("Hi Sam,\n\nPara.", "Thanks,\n\nRoshan")).toBe("Hi Sam,\n\nPara.\n\nThanks,\n\nRoshan");
   });

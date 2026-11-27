@@ -32,7 +32,7 @@ export function QuickStart({ published }: { published: boolean }) {
           <div className="flex flex-wrap gap-2">{similar.slice(0, 3).map((s) => <Button key={s.id} type="button" size="sm" onClick={() => go({ mode: "link", companyId: s.id })}>Yes, use {s.name}</Button>)}<Button type="button" size="sm" onClick={() => go({ mode: "new" })}>No, create a new company</Button></div></div>
       )}
       <ErrorNote error={a.error} />
-      <div className="flex flex-wrap items-center gap-3"><Button type="submit" variant="primary" size="md" disabled={a.pending || !!similar}>{a.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}Research &amp; Generate Outreach</Button>
+      <div className="flex flex-wrap items-center gap-3"><Button type="submit" variant="primary" size="md" className="h-11 px-6 text-sm" disabled={a.pending || !!similar}>{a.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}Research &amp; Generate Outreach</Button>
         <span className="text-xs text-muted">{published ? "Uses your published AI Instructions." : "No AI Instructions published yet – drafts will be general."} Nothing is ever sent.</span></div>
     </form>
   );
