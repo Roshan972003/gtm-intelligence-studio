@@ -46,7 +46,7 @@ const FIELDS: Record<string, string> = {
   "outreach.subjectLines": "Short, honest, specific to them: name the firm or the hook, for example: student question about [Firm] after [recent thing]. Never start with Re: or Fwd:. Avoid: Quick call?, Partnership opportunity, Following up on our conversation, Last chance.",
   "outreach.followUp": "At most ONE follow-up, 5 to 7 days after the first, using the same subject (never Re: or Fwd:). Short and kind, and it keeps the easier option of a one-line answer.",
   "outreach.personalisation": "Required: the opening hook is a recent, specific fact about THEIR firm or about THEM that appears in the evidence we hold. Prefer news, hires, expansions, events and published writing from the last 12 months. If the evidence holds nothing recent, use the most specific checkable fact available (offices, service lines, niche) and say so in the rationale. Never invent or guess a fact.",
-  "outreach.avoidWords": ["revolutionize", "leverage", "synergy", "cutting-edge", "streamline", "unlock", "AI-powered", "TaxDome", "Karbon", "CCH", "QuickBooks", "Clio", "MyCase", "HubSpot", "Mailchimp"].join("\n"),
+  "outreach.avoidWords": ["revolutionize", "leverage", "synergy", "cutting-edge", "streamline", "unlock", "AI-powered", "I'm not selling anything", "TaxDome", "Karbon", "CCH", "QuickBooks", "Clio", "MyCase", "HubSpot", "Mailchimp"].join("\n"),
 };
 const BLOCKS = [
   { title: "Every email must say who we are, what we ask, and how it ends", scope: "email", category: "content_rules", classification: "mandatory", priority: 1,
@@ -62,8 +62,8 @@ const BLOCKS = [
     const p = publish(r.state, "Student research outreach context"); if ("error" in p) throw new Error(p.error); return { state: p.state, result: p.version };
   });
   const existing = (await listSenders(c)).find((x) => x.label === "Student researchers");
-  await saveSender(c, { label: "Student researchers", name: names, email: replyTo, designation: null, organisation: program, affiliation: null, intro: `We're ${first.join(" and ")}, students at ${program}, researching how professional-services firms run client outreach.`, approvedClaims: [`We're ${first.join(" and ")}, students at ${program}`, "We're students doing a research project", "I'm not selling anything", "We're researching how professional-services firms run client outreach"], isDefault: true }, existing?.id);
-  await saveOutreachSettings(c, { maxEmailWords: 110, minEmailWords: 40, maxSendsPerContact: 2, minDaysBetweenSends: 5, batchLimit: 10 });
+  await saveSender(c, { label: "Student researchers", name: names, email: replyTo, designation: null, organisation: program, affiliation: null, intro: `We're ${first.join(" and ")}, students at ${program}, researching how professional-services firms run client outreach.`, approvedClaims: [`We're ${first.join(" and ")}, students at ${program}`, "We're students doing a research project", "We're researching how professional-services firms run client outreach"], isDefault: true }, existing?.id);
+  await saveOutreachSettings(c, { maxEmailWords: 110, minEmailWords: 40, maxSendsPerContact: 2, minDaysBetweenSends: 5, batchLimit: 10, variations: 4, qualityThreshold: 95, maxRefineRounds: 2, maxAiCallsPerPackage: 6 });
   console.log(`Applied: instructions published, sender "${names}" (${program}, reply-to ${replyTo}), limits: under 120 words, max 2 emails per person, 5+ days apart.`);
   process.exit(0);
 })().catch((e) => { console.error("FAIL", e instanceof Error ? e.message : e); process.exit(1); });

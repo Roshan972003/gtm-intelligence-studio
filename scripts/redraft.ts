@@ -20,7 +20,7 @@ import { archiveDraft } from "@/server/outreach/drafts";
       try {
         const j = await createJob(c, { companyId: co.id, prospectId: p.id, mode: "refresh" }); if (!j.cached) await runJob(c, j.job.id, await defaultJobDeps(c));
         for (const d of await db.select().from(outreachDrafts).where(eq(outreachDrafts.prospectId, p.id))) if (d.status !== "archived") await archiveDraft(c, d.id).catch(() => undefined);
-        const job = await createGenerationJob(c, { prospectIds: [p.id], config: { kinds: ["email"], variations: 2, temporaryInstructions: null }, kind: "package" }); if (job.status === "queued") await runGenerationJob(c, job.id, await defaultGenerationDeps(c));
+        const job = await createGenerationJob(c, { prospectIds: [p.id], config: { kinds: ["email"], variations: 4, temporaryInstructions: null }, kind: "package" }); if (job.status === "queued") await runGenerationJob(c, job.id, await defaultGenerationDeps(c));
         const [d] = (await db.select().from(outreachDrafts).where(eq(outreachDrafts.prospectId, p.id))).filter((x) => x.status !== "archived"); const [v] = d ? await db.select().from(outreachDraftVersions).where(eq(outreachDraftVersions.draftId, d.id)) : [];
         const ev = (v?.evaluation ?? {}) as { hardFailures?: { message: string }[] };
         console.log(JSON.stringify({ firm: co.name, contact: p.displayName, status: d?.status, score: v?.score, hard: (ev.hardFailures ?? []).map((h) => h.message.slice(0, 120)), subject: (v as { subject?: string } | undefined)?.subject, body: (v as { body?: string } | undefined)?.body }));

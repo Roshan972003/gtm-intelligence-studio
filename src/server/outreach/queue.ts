@@ -7,10 +7,12 @@ const REVIEW = ["requires_review", "ready_for_approval", "quality_blocked", "man
 export type ReviewItem = { prospectId: string; draftId: string; name: string; company: string | null; status: string };
 /** Drafts waiting for a person: one per contact (the oldest first), skipping archived or do-not-contact people. Powers "Review next". */
 export async function reviewQueue(c: Ctx): Promise<ReviewItem[]> {
-  const rows = await c.db.select({ draftId: outreachDrafts.id, prospectId: outreachDrafts.prospectId, status: outreachDrafts.status, name: prospects.displayName, email: prospects.email, company: companies.name }).from(outreachDrafts).innerJoin(prospects, eq(prospects.id, outreachDrafts.prospectId)).leftJoin(companies, eq(companies.id, prospects.companyId))
+  const rows = await c.db.select({ draftId: outreachDrafts.id, prospectId: outreachDrafts.prospectId, status: outreachDrafts.status, rec: outreachDrafts.isRecommended, name: prospects.displayName, email: prospects.email, company: companies.name }).from(outreachDrafts).innerJoin(prospects, eq(prospects.id, outreachDrafts.prospectId)).leftJoin(companies, eq(companies.id, prospects.companyId))
     .where(and(eq(outreachDrafts.workspaceId, c.ws), isNull(outreachDrafts.archivedAt), eq(outreachDrafts.channel, "email"), inArray(outreachDrafts.status, REVIEW), isNull(prospects.archivedAt), isNull(prospects.mergedIntoId))).orderBy(asc(outreachDrafts.createdAt));
+  // one draft per person: the critic's recommended (best) version when there is one, otherwise the oldest
+  const best = new Map<string, (typeof rows)[number]>(); for (const r of rows) { const b = best.get(r.prospectId); if (!b || (r.rec && !b.rec)) best.set(r.prospectId, r); }
   const seen = new Set<string>(); const out: ReviewItem[] = [];
-  for (const r of rows) { if (seen.has(r.prospectId)) continue; seen.add(r.prospectId); out.push({ prospectId: r.prospectId, draftId: r.draftId, name: r.name ?? r.email ?? "Unnamed", company: r.company, status: r.status }); }
+  for (const r0 of rows) { if (seen.has(r0.prospectId)) continue; seen.add(r0.prospectId); const r = best.get(r0.prospectId)!; out.push({ prospectId: r.prospectId, draftId: r.draftId, name: r.name ?? r.email ?? "Unnamed", company: r.company, status: r.status }); }
   return out;
 }
 

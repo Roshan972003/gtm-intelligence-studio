@@ -49,7 +49,7 @@ const log = (o: object) => console.log(JSON.stringify(o));
     { const g = await gate(c, { name: co.name, domain, snippet: co.description ?? "" }).catch(() => null); if (g?.firmName && g.firmName.trim() && g.firmName.trim() !== co.name) { await updateCompany(c, co.id, { name: g.firmName.trim() }).catch(() => undefined); co.name = g.firmName.trim(); } }
     for (const p of await db.select().from(prospects).where(eq(prospects.companyId, co.id))) {
       for (const d of await db.select().from(outreachDrafts).where(eq(outreachDrafts.prospectId, p.id))) await archiveDraft(c, d.id).catch(() => undefined);
-      const job = await createGenerationJob(c, { prospectIds: [p.id], config: { kinds: ["email"], variations: 2, temporaryInstructions: null }, kind: "package" }); if (job.status === "queued") await runGenerationJob(c, job.id, await defaultGenerationDeps(c));
+      const job = await createGenerationJob(c, { prospectIds: [p.id], config: { kinds: ["email"], variations: 4, temporaryInstructions: null }, kind: "package" }); if (job.status === "queued") await runGenerationJob(c, job.id, await defaultGenerationDeps(c));
       const [d] = (await db.select().from(outreachDrafts).where(eq(outreachDrafts.prospectId, p.id))).filter((x) => x.status !== "archived"); const [v] = d ? await db.select().from(outreachDraftVersions).where(eq(outreachDraftVersions.draftId, d.id)) : [];
       log({ regenerated: { firm: co.name, contact: p.displayName, title: p.designation, email: p.email, status: d?.status, score: v?.score, hard: (((v?.evaluation ?? {}) as { hardFailures?: { message: string }[] }).hardFailures ?? []).map((h) => h.message), subject: v?.subject, body: v?.body } });
     }
@@ -67,7 +67,7 @@ const log = (o: object) => console.log(JSON.stringify(o));
       const r = await startQuickOutreach(c, { company: g.firmName?.trim() || cand.name, email: best.email, name: `${best.firstName} ${best.lastName}`, context: `${best.position ?? ""} (found via Hunter; email status ${best.verification ?? "unknown"})`.trim(), companyChoice: { mode: "link", companyId: co.companyId } }, { background: false });
       if (r.status !== "started") { log({ skip: cand.domain, reason: r.status }); continue; }
       if (r.researchJobId && !r.researchCached) await runJob(c, r.researchJobId, await defaultJobDeps(c));
-      const job = await createGenerationJob(c, { prospectIds: [r.prospectId], config: { kinds: ["email"], variations: 2, temporaryInstructions: null }, kind: "package" });
+      const job = await createGenerationJob(c, { prospectIds: [r.prospectId], config: { kinds: ["email"], variations: 4, temporaryInstructions: null }, kind: "package" });
       if (job.status === "queued") await runGenerationJob(c, job.id, await defaultGenerationDeps(c));
       const [d] = await db.select().from(outreachDrafts).where(eq(outreachDrafts.prospectId, r.prospectId)); const [v] = d ? await db.select().from(outreachDraftVersions).where(eq(outreachDraftVersions.draftId, d.id)) : [];
       const ev = (v?.evaluation ?? {}) as { hardFailures?: { message: string }[]; softWarnings?: { message: string }[] };

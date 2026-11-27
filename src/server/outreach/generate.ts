@@ -27,7 +27,7 @@ export type PackageResult =
 export const plainDashes = (t: string) => t.replace(/\s*[—–]\s*/g, ", ").replace(/,\s*,/g, ",");
 
 const ANGLES = [
-  "The honest research note: one modest reason you chose THEM (their role, or one eligible evidence item), one plain line about who you are and what you are trying to learn (not selling, still figuring it out), then ONE open question about how they handle a real piece of their work today.",
+  "The honest research note: one modest reason you chose THEM (their role, or one eligible evidence item), one plain line about who you are and what you are trying to learn (still figuring it out; do not say \"I'm not selling anything\"), then ONE open question about how they handle a real piece of their work today.",
   "The curious peer: open with a genuine, specific curiosity about how people in their role deal with one concrete task (use eligible evidence only if it really fits), admit what you do not know, ask what is clumsy or slow about it, and make a one-line reply feel enough.",
   "The short and human: 3-4 sentences. Lead with the question in plain words, then one honest line on why you are asking and that you are listening, not pitching. No scene-setting.",
 ];
