@@ -61,4 +61,4 @@ export const EDIT_LABELS: Record<EditAction, string> = { shorter: "Make it short
 
 export const DRAFT_STATUSES = ["generated", "requires_review", "quality_blocked", "manually_edited", "ready_for_approval", "approved", "rejected", "archived"] as const;
 export type DraftStatus = (typeof DRAFT_STATUSES)[number];
-export const OUTREACH_STATES = ["none", "copied", "manually_sent"] as const;
+export const OUTREACH_STATES = ["none", "copied", "manually_sent", "sent_gmail"] as const;

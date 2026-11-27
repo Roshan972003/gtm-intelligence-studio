@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { campaigns, campaignCompanies, companies, intelligenceItems, jobSources, prospects, researchFindings, researchJobs, researchSources } from "@/db/schema";
+import { apiCache, campaigns, campaignCompanies, companies, intelligenceItems, jobSources, prospects, researchFindings, researchJobs, researchSources } from "@/db/schema";
 import type { Ctx } from "../db/context";
 import { DomainError, isDomainError } from "../services/errors";
 import { logEvent } from "../services/activity";
@@ -9,7 +9,7 @@ import { resolveEffective } from "../services/entity-instructions";
 import { getResearchSettings, type ResearchSettings } from "./settings";
 import { companyRow, storeFetched, type SourceRow } from "./sources";
 import { getFetcher, type FetchResult } from "./safe-fetch";
-import { dbAiStore, getAiProvider } from "../ai/provider";
+import { dbAiStore, getAiProvider, getProviderChoice } from "../ai/provider";
 import { AiError, type AiProvider } from "@/lib/ai/provider";
 import { runStructured, type AiStore } from "@/lib/ai/run";
 import { planResearch, pickLinks, wantedForMode, homepageUrl, type Budget, type Plan, type ResearchMode } from "@/lib/research/plan";
@@ -242,6 +242,19 @@ async function pipeline(c: Ctx, jobId: string, deps: JobDeps, signal: AbortSigna
     const wanted = plan.wantedCategories.filter((cat) => cat !== "homepage");
     const picks = pickLinks(links, { siteHost: new URL(homeSrc.url).hostname, wanted, remaining: budget.maxPages - pagesUsed(), exclude: new Set([...known, ...collected.keys()]) });
     for (const p of picks) { if (pagesUsed() >= budget.maxPages) break; await doFetch(p.url, p.category, "fetched"); }
+  }
+  // optional grounded discovery: ONE extra call; results are only URLs, fetched + verified through the normal pipeline (cached per company for 7 days)
+  if (settings.groundedDiscovery && !simulated && deps.provider.ground && pagesUsed() < budget.maxPages && !signal?.aborted) {
+    try {
+      const gkey = `ground:${co.id}:${Math.floor(Date.now() / (7 * 86400000))}:${deps.provider.id}`; const [hit] = await c.db.select().from(apiCache).where(and(eq(apiCache.key, gkey), eq(apiCache.workspaceId, c.ws)));
+      let urls = (hit?.value as { url: string }[] | undefined)?.map((x) => x.url);
+      if (!urls) {
+        const g = await deps.provider.ground({ query: `Find recent, authoritative public web pages (company blog, product pages, press, interviews) about the company "${co.name}"${co.domain ? ` (${co.domain})` : ""}${pr ? ` and its marketing team` : ""}. Only list pages that exist.`, model: (await getProviderChoice(c)).model ?? deps.provider.defaultModel, timeoutMs: settings.aiTimeoutMs, signal });
+        urls = g.urls.map((x) => x.url).slice(0, 6); await bump(c, jobId, { aiCalls: 1, inputTokens: g.inputTokens, outputTokens: g.outputTokens });
+        await c.db.insert(apiCache).values({ key: gkey, workspaceId: c.ws, value: urls.map((u) => ({ url: u })), expiresAt: new Date(Date.now() + 7 * 86400000) }).onConflictDoNothing();
+      }
+      for (const u of urls) { if (pagesUsed() >= budget.maxPages) break; await doFetch(u, "other", "fetched"); }
+    } catch (e) { await addError(c, jobId, "fetching", "grounding", e instanceof Error ? e.message : "grounded discovery failed"); }   // optional step: never fails the run
   }
   /* ---- EXTRACT ---- */
   await checkpoint(); await touch(c, jobId, { status: "extracting", stage: "extracting" });

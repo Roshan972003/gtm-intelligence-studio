@@ -58,6 +58,16 @@ export class GeminiProvider implements AiProvider {
     return { text: out, inputTokens: j.usageMetadata?.promptTokenCount ?? 0, outputTokens: (j.usageMetadata?.candidatesTokenCount ?? 0) + (j.usageMetadata?.thoughtsTokenCount ?? 0) };
   }
 
+  /** Grounded lookup: Gemini runs Google Search; we keep ONLY the cited page URLs (they are fetched and verified downstream). Not JSON mode (tools + JSON mode is not universally supported). */
+  async ground(r: { query: string; model: string; timeoutMs: number; signal?: AbortSignal }) {
+    const body = { contents: [{ role: "user", parts: [{ text: r.query }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.1, maxOutputTokens: 1500, ...(/^gemini-3/.test(r.model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}) } };
+    const res = await this.call(`${this.base}/models/${encodeURIComponent(r.model)}:generateContent`, { method: "POST", body: JSON.stringify(body) }, r.timeoutMs, r.signal);
+    const text = await res.text(); if (!res.ok) throw this.classify(res.status, text, res.headers);
+    const j = JSON.parse(text) as { candidates?: { groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
+    const urls = (j.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []).flatMap((c) => (c.web?.uri ? [{ url: c.web.uri, title: String(c.web.title ?? "").slice(0, 200) }] : []));
+    return { urls, inputTokens: j.usageMetadata?.promptTokenCount ?? 0, outputTokens: j.usageMetadata?.candidatesTokenCount ?? 0 };
+  }
+
   /** Models this key can call generateContent on (names without the "models/" prefix). */
   async listModels(timeoutMs = 10_000): Promise<string[]> {
     const names: string[] = []; let token = "";

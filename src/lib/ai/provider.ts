@@ -37,6 +37,8 @@ export interface AiProvider {
   readonly simulated: boolean;
   /** raw text completion; the runner adds JSON parsing, validation, retries, caching and logging */
   complete(req: { system: string; user: string; model: string; timeoutMs: number; json: true; agent?: string; maxOutputTokens?: number; jsonSchema?: object; signal?: AbortSignal }): Promise<{ text: string; inputTokens: number; outputTokens: number }>;
+  /** optional: Google-Search-grounded lookup. Returns only the page URLs the search found (never trusted text). */
+  ground?(req: { query: string; model: string; timeoutMs: number; signal?: AbortSignal }): Promise<{ urls: { url: string; title: string }[]; inputTokens: number; outputTokens: number }>;
   /** per-million-token USD prices if configured, else null (cost then reported as unknown, never guessed) */
   pricing?(model: string): { in: number; out: number } | null;
 }

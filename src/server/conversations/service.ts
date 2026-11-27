@@ -30,14 +30,15 @@ async function conversationFor(c: Ctx, prospectId: string) {
 }
 
 /** Stores the text EXACTLY as pasted (never edited). One conversation per prospect; each message keeps its own channel, kind and date. */
-export async function addMessage(c: Ctx, i: { prospectId: string; channel: string; kind: string; body: string; occurredAt: Date }) {
-  rateLimit(`inbox:${c.ws}`, 60, 60_000);
+export async function addMessage(c: Ctx, i: { prospectId: string; channel: string; kind: string; body: string; occurredAt: Date }, ext: { externalId?: string; externalThreadId?: string } = {}) {
+  if (!ext.externalId) rateLimit(`inbox:${c.ws}`, 60, 60_000);   // imported (Gmail) messages are de-duplicated by external id instead
   if (!(MSG_KINDS as readonly string[]).includes(i.kind) || !(CHANNELS as readonly string[]).includes(i.channel)) throw new DomainError("validation", "Invalid channel or type");
   if (!i.body.trim()) throw new DomainError("validation", "Paste the text first."); if (i.body.length > 50_000) throw new DomainError("validation", "That is too long (50,000 characters max).");
   if (Number.isNaN(i.occurredAt.getTime()) || i.occurredAt.getTime() > Date.now() + 5 * 60_000) throw new DomainError("validation", "The date cannot be in the future.");
   const [p] = await c.db.select().from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, i.prospectId))); if (!p) throw new DomainError("not_found", "Contact not found");
   const conv = await conversationFor(c, p.id);
-  const [m] = await c.db.insert(conversationMessages).values({ workspaceId: c.ws, conversationId: conv.id, direction: i.kind === "sent" ? "outbound" : i.kind === "note" ? "internal" : "inbound", kind: i.kind, channel: i.channel, body: i.body, sentAt: i.occurredAt }).returning();
+  const [m] = await c.db.insert(conversationMessages).values({ workspaceId: c.ws, conversationId: conv.id, direction: i.kind === "sent" ? "outbound" : i.kind === "note" ? "internal" : "inbound", kind: i.kind, channel: i.channel, body: i.body, sentAt: i.occurredAt, externalId: ext.externalId ?? null, externalThreadId: ext.externalThreadId ?? null }).onConflictDoNothing().returning();
+  if (!m) return null as never;   // already imported (same external id)
   await c.db.update(conversations).set({ updatedAt: new Date() }).where(eq(conversations.id, conv.id));
   if (i.kind === "reply" || i.kind === "transcript") await c.db.update(prospects).set({ engagementStatus: "replied", statusChangedAt: new Date(), statusSource: "manual", updatedAt: new Date() }).where(and(eq(prospects.id, p.id), inArray(prospects.engagementStatus, ["not_contacted", "outreach_drafted", "awaiting_approval", "contacted"])));
   await logEvent(c.db, c, { entityType: "prospect", entityId: p.id, companyId: p.companyId, type: "conversation.logged", summary: `${KIND_LABEL[i.kind as MsgKind]} recorded (${i.channel})`, meta: { messageId: m.id, kind: i.kind } });

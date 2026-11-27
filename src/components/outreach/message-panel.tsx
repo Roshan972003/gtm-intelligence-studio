@@ -1,8 +1,9 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Pencil, Send, Sparkles, ThumbsDown, ThumbsUp, Undo2 } from "lucide-react";
 import { Badge, Button, Dialog, DialogContent, Field, Input, Textarea } from "@/components/ui/primitives";
 import { ErrorNote, useAction } from "@/components/crm/use-action";
+import { checkSendStatusAction, gmailSendInfoAction, sendGmailAction } from "@/app/actions/integrations";
 import { addVariationAction, aiEditAction, approveAction, archiveAction, copyAction, manualSentAction, rejectAction, saveEditAction, setPreferredAction, unarchiveAction } from "@/app/actions/outreach";
 import { EDIT_LABELS, type EditAction } from "@/lib/outreach/schemas";
 import { cn } from "@/lib/utils";
@@ -53,7 +54,7 @@ function SentDialog({ d, open, onClose }: { d: DraftView; open: boolean; onClose
   const a = useAction(); const [sentAt, setSentAt] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)); const [content, setContent] = useState([d.current.subject ? `Subject: ${d.current.subject}` : "", d.current.body].filter(Boolean).join("\n\n")); const [confirm, setConfirm] = useState(false); const [notes, setNotes] = useState("");
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Record that you sent this manually" description="This app never sends messages. Record what you actually sent, outside the app." className="top-[4vh] max-h-[92vh] max-w-xl overflow-y-auto">
+      <DialogContent title="Record that you sent this manually" description="Use this when you sent the message yourself, outside this app (for example by copying it). Record what you actually sent." className="top-[4vh] max-h-[92vh] max-w-xl overflow-y-auto">
         <div className="space-y-3 text-[13px]">
           <Field label="When did you send it?"><Input type="datetime-local" value={sentAt} onChange={(e) => setSentAt(e.target.value)} /></Field>
           <Field label="Exact content you sent" hint="Edit this if you changed the message before sending."><Textarea rows={9} value={content} onChange={(e) => setContent(e.target.value)} /></Field>
@@ -62,6 +63,28 @@ function SentDialog({ d, open, onClose }: { d: DraftView; open: boolean; onClose
           <ErrorNote error={a.error} />
           <div className="flex gap-2"><Button variant="primary" disabled={!confirm || a.pending || !content.trim()} onClick={() => void a.run(() => manualSentAction(d.id, { sentAt: new Date(sentAt).toISOString(), content: content.replace(/^Subject: .*\n\n/, ""), subject: d.current.subject, notes }), { onOk: onClose })}>{a.pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}<Send className="h-3.5 w-3.5" />Record as manually sent</Button><Button onClick={onClose}>Cancel</Button></div>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GmailDialog({ d, onClose }: { d: DraftView; onClose: () => void }) {
+  const a = useAction(); const chk = useAction(); const [info, setInfo] = useState<{ to: string | null; subject: string | null; body: string; hash: string; dryRun: boolean; connected: boolean; account: string | null; lastStatus: string | null } | null>(null); const [ok, setOk] = useState(false); const [done, setDone] = useState<string | null>(null);
+  useEffect(() => { void gmailSendInfoAction(d.id).then((r) => { if (r.ok) setInfo(r.data); }); }, [d.id]);
+  const blocked = !info || !info.to || (!info.dryRun && !info.connected) || info.lastStatus === "sent";
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="Send via Gmail" description="Review exactly what will be sent. Nothing is sent until you confirm." className="top-[4vh] max-h-[92vh] max-w-xl overflow-y-auto">
+        {!info ? <p className="text-sm text-muted">Loading…</p> : (
+          <div className="space-y-3 text-[13px]">
+            {info.dryRun ? <p className="rounded-md bg-warning-soft p-2.5 text-xs"><b>DRY_RUN is on.</b> All safety checks run, but nothing is delivered. Set DRY_RUN=false on the server to send for real.</p> : !info.connected ? <p className="rounded-md bg-danger-soft p-2.5 text-xs text-danger">Gmail is not connected. Connect it in Settings → Integrations.</p> : <p className="rounded-md bg-warning-soft p-2.5 text-xs"><b>This will send a real email</b> from {info.account}.</p>}
+            <div className="space-y-1 rounded-md border border-border p-3"><div><span className="text-muted">To </span><b>{info.to ?? "no email address"}</b></div><div><span className="text-muted">Subject </span><b>{info.subject}</b></div><pre className="whitespace-pre-wrap font-sans text-[13px]">{info.body}</pre></div>
+            {info.lastStatus === "uncertain" && <p className="rounded-md bg-warning-soft p-2.5 text-xs">An earlier attempt has an unknown outcome. <Button size="sm" disabled={chk.pending} onClick={() => void chk.run(() => checkSendStatusAction(d.id), { onOk: (r) => setDone(r.settled ? "Status checked with Gmail." : "Nothing to check.") })}>Check send status</Button> before retrying.</p>}
+            {info.lastStatus === "sent" && <p className="text-xs text-success">This exact message was already sent.</p>}
+            <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={ok} onChange={(e) => setOk(e.target.checked)} />I have reviewed this exact message and recipient and want to {info.dryRun ? "run the send checks" : "send it now"}.</label>
+            <ErrorNote error={a.error ?? chk.error} />{done && <p role="status" className="text-xs text-success">{done}</p>}
+            <div className="flex gap-2"><Button variant="primary" disabled={!ok || blocked || a.pending} onClick={() => void a.run(() => sendGmailAction(d.id, { confirmHash: info.hash, confirmed: true }), { onOk: (r) => setDone(r.status === "sent" ? "Sent via Gmail." : "DRY_RUN: all checks passed; nothing was sent.") })}>{a.pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{info.dryRun ? "Run send checks" : "Send now"}</Button><Button onClick={onClose}>Close</Button></div>
+          </div>)}
       </DialogContent>
     </Dialog>
   );
@@ -84,7 +107,7 @@ export function MessagePanel({ drafts, highlight, selected, onSelect, limits, pr
 }) {
   const act = useAction(); const live = drafts.filter((d) => d.status !== "archived");
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(selected ? tabOf(selected) : "email"); const [alts, setAlts] = useState(false);
-  const [dlg, setDlg] = useState<"approve" | "sent" | null>(null); const [msg, setMsg] = useState<string | null>(null);
+  const [dlg, setDlg] = useState<"approve" | "sent" | "gmail" | null>(null); const [msg, setMsg] = useState<string | null>(null);
   const sets = [...new Set([...live].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((d) => d.packageId ?? d.id))]; const setNo = (d: DraftView) => sets.indexOf(d.packageId ?? d.id) + 1;
   const list = live.filter((d) => tabOf(d) === tab).sort((a, b) => Number(b.isRecommended || b.preferred) - Number(a.isRecommended || a.preferred) || setNo(b) - setNo(a) || a.slot - b.slot);
   const shown = selected && tabOf(selected) === tab ? selected : null; const others = list.filter((d) => d.id !== shown?.id);
@@ -108,12 +131,13 @@ export function MessagePanel({ drafts, highlight, selected, onSelect, limits, pr
       )}
       {shown && <ApproveDialog d={shown} open={dlg === "approve"} onClose={() => setDlg(null)} prospectName={prospect.name} companyName={company} sender={senderLabel} />}
       {shown && dlg === "sent" && <SentDialog d={shown} open onClose={() => setDlg(null)} />}
+      {shown && dlg === "gmail" && <GmailDialog d={shown} onClose={() => setDlg(null)} />}
       {comparing && <button className="text-[13px] underline" onClick={onCompare}>Back to the message</button>}
     </div>
   );
 }
 
-function Editor({ d, limits, inspected, onInspect, onDialog, onMsg, onCompare, canCompare, addVariation }: { d: DraftView; limits: Limits; inspected: number | null; onInspect: (i: number | null) => void; onDialog: (x: "approve" | "sent") => void; onMsg: (m: string | null) => void; onCompare: () => void; canCompare: boolean; addVariation: (() => void) | null }) {
+function Editor({ d, limits, inspected, onInspect, onDialog, onMsg, onCompare, canCompare, addVariation }: { d: DraftView; limits: Limits; inspected: number | null; onInspect: (i: number | null) => void; onDialog: (x: "approve" | "sent" | "gmail") => void; onMsg: (m: string | null) => void; onCompare: () => void; canCompare: boolean; addVariation: (() => void) | null }) {
   const v = d.current; const act = useAction(); const [mode, setMode] = useState<"preview" | "edit">("preview"); const [subject, setSubject] = useState(v.subject ?? ""); const [body, setBody] = useState(v.body);
   const [ask, setAsk] = useState(""); const [rejecting, setRejecting] = useState(false); const [reason, setReason] = useState(""); const ta = useRef<HTMLTextAreaElement>(null);
   const dirty = subject !== (v.subject ?? "") || body !== v.body; const ev = v.evaluation; const isLi = d.channel === "linkedin"; const limit = d.kind === "linkedin_connection" ? limits.linkedinConnectionChars : limits.linkedinMessageChars;
@@ -141,6 +165,7 @@ function Editor({ d, limits, inspected, onInspect, onDialog, onMsg, onCompare, c
       <ErrorNote error={act.error} />
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" disabled={archived || dirty || ap.state === "approved"} onClick={() => onDialog("approve")}><ThumbsUp className="h-4 w-4" />{ap.state === "approved" ? "Approved" : "Approve"}</Button>
+        {d.channel === "email" && ap.state === "approved" && !dirty && <Button variant="primary" onClick={() => onDialog("gmail")} data-testid="send-gmail"><Send className="h-4 w-4" />Send via Gmail…</Button>}
         <CopyButton label={d.channel === "email" ? "Copy email" : "Copy message"} disabled={dirty} getText={copy("all")} />
         <Button variant="ghost" size="sm" onClick={() => setMode(mode === "edit" ? "preview" : "edit")}><Pencil className="h-3.5 w-3.5" />{mode === "edit" ? "Done editing" : "Edit"}</Button>
         <details className="relative ml-auto text-[13px]"><summary className="cursor-pointer list-none rounded-md px-2 py-1 text-muted hover:bg-subtle hover:text-foreground">More ▾</summary>

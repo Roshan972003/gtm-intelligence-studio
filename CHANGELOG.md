@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 – Integrations: Apollo, Gmail, grounded discovery (2026-11-27)
+### Added
+- Apollo find-contacts (free search, credit-confirmed email reveal, caching, suppression, no phone/waterfall), Gmail OAuth (encrypted tokens), guarded Send via Gmail (DRY_RUN default), reply sync with de-duplication and opt-out suppression, optional Gemini Google Search grounding for source discovery, Settings → Integrations.
+### Changed
+- Gemini output reliability: JSON structure sent to the model, low thinking for Gemini 3, bare-array tolerance, chat citation parsing.
+
 ## 0.5.0 – Accelerated MVP: inbox, analysis, insights, chat (2026-11-26)
 - Inbox: record replies / full conversations / notes (verbatim, per channel and date), per-prospect history, suggested next reply (copy only; refuses suppressed contacts).
 - Analyse Conversation: one structured AI call; quotes verified verbatim (explicit vs AI interpretation); willingness-to-pay / pilot interest only when quoted; unchanged content reuses the stored analysis.

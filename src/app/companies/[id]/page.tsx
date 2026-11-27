@@ -27,7 +27,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
   ]);
   const active = sups.filter((x) => x.s.companyId === id).map((x) => ({ id: x.s.id, reason: x.s.reason, createdAt: x.s.createdAt }));
   const domainSup = company.domain ? sups.some((x) => x.s.kind === "domain" && x.s.value === company.domain) : false;
-  return <CompanyProfile company={company} people={people.map((x) => ({ id: x.p.id, displayName: x.p.displayName, email: x.p.email, designation: x.p.designation, engagementStatus: x.p.engagementStatus, linkedinCanonical: x.p.linkedinCanonical, suppressed: x.suppressed }))}
+  return <CompanyProfile apolloConfigured={Boolean(process.env.APOLLO_API_KEY)} company={company} people={people.map((x) => ({ id: x.p.id, displayName: x.p.displayName, email: x.p.email, designation: x.p.designation, engagementStatus: x.p.engagementStatus, linkedinCanonical: x.p.linkedinCanonical, suppressed: x.suppressed }))}
     campaigns={campaigns} campaignOptions={options.filter((o) => o.status !== "archived").map((o) => ({ id: o.id, name: o.name }))} events={events} intel={intel as never} info={info} facts={facts as never} defs={defs} instructions={instructions} suppressions={active} suppressed={active.length > 0 || domainSup} outreach={await companyOutreachProps(c, id)} />;
 }
 

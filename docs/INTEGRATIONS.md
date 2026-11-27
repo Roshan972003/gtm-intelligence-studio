@@ -1,0 +1,19 @@
+# Integrations (Apollo · Gemini · Gmail)
+
+Settings → Integrations shows status and test buttons. Secrets live only in `.env.local` (see `.env.example`); restart after changing.
+
+## Apollo (verified against docs.apollo.io)
+- Auth `x-api-key`; test `GET /api/v1/auth/health`; search `POST /api/v1/mixed_people/api_search` (0 credits, query-string params, **no emails**; has titles, seniorities, domains, keywords — **no department filter**, so department is sent as a keyword); reveal `POST /api/v1/people/match?id=…` (1 credit per email; phone +8 and waterfall are never requested: `reveal_phone_number`, `reveal_personal_emails`, `run_waterfall_*` are sent as `false`).
+- Flow: Company → People → Find contacts → select → shows "up to N credits" → Reveal. Contacts are created only when a business email is returned, de-duplicated by email, refused if suppressed, and cached by Apollo id (`apollo_people`) so a person is never revealed (charged) twice. Apollo's email status is stored as a vendor signal, never as "verified".
+- Rate limits differ between pages of Apollo's docs; the app rate-limits locally and surfaces Apollo's 429 `retry-after`.
+
+## Gemini grounding (optional, default off)
+Settings → AI → "Use Google Search grounding". One extra call per fresh research run (cached 7 days per company) finds public page URLs; those are fetched by the safe fetcher and verified like any other source. The grounded answer text is never used as evidence.
+
+## Gmail
+- Create a Google Cloud OAuth *Web application* client; add redirect URI `<app origin>/api/integrations/gmail/callback`; set `GOOGLE_CLIENT_ID/SECRET`. Scopes: `gmail.send` + `gmail.readonly` (needed to read replies to threads we sent). Tokens are AES-256-GCM encrypted (`INTEGRATION_ENCRYPTION_KEY`; local dev falls back to a generated `.data/integration.key`). While the OAuth app is in "Testing", Google expires refresh tokens after 7 days (reconnect when prompted).
+- **Sending is off by default**: with `DRY_RUN` unset/true, "Send via Gmail…" runs every check and delivers nothing. Real sending requires `DRY_RUN=false`.
+- Send order: you confirm the exact text (hash) → approval re-validated (content, recipient, evidence) → suppression/archive → DRY_RUN → duplicate/uncertain guard → `pending` row (unique index) → Gmail. A timeout/5xx leaves the attempt `uncertain`; the next attempt (or "Check send status") asks Gmail for the message by `Message-ID` before anything is re-sent.
+- Inbox → "Sync replies from Gmail": imports only replies from the recipient in threads we sent (de-duplicated by Gmail message id; auto-replies/bounces skipped) as normal replies, so analysis, insights and chat work unchanged. Opt-out phrases in the new text suppress the contact. The app never sends AI-written replies.
+
+Limitations: not tested against live Apollo/Gmail (mocked contracts); Gmail search indexing can lag a few seconds, so "not found" on reconcile is best-effort; sync is manual and fetches up to the 100 most recent sent threads.

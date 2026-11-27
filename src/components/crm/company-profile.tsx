@@ -6,6 +6,7 @@ import { Badge, Button, Card, EmptyState, Tabs, TabsContent, TabsList, TabsTrigg
 import { setFactVerificationAction } from "@/app/actions/research";
 import { ErrorNote, useAction } from "./use-action";
 import { FactResolveButton } from "@/components/research/intel";
+import { FindContacts } from "./find-contacts";
 import { CompanyResearch } from "@/components/research/company-research";
 import { COMPANY_MARKETING, COMPANY_SECTIONS } from "@/lib/crm/form-config";
 import { updateCompanyAction, archiveCompaniesAction, deleteCompanyAction } from "@/app/actions/crm";
@@ -37,6 +38,7 @@ export function FactsTable({ facts }: { facts: FactRow[] }) {
 }
 
 export function CompanyProfile(p: {
+  apolloConfigured: boolean;
   outreach: React.ComponentProps<typeof CompanyOutreach>;
   company: Rec; people: { id: string; displayName: string | null; email: string | null; designation: string | null; engagementStatus: string; linkedinCanonical: string | null; suppressed: boolean }[];
   campaigns: { id: string; name: string; status: string }[]; campaignOptions: { id: string; name: string }[]; events: TimelineEvent[]; info: Record<string, FieldInfo>; facts: FactRow[]; defs: Def[];
@@ -83,6 +85,7 @@ export function CompanyProfile(p: {
           </div></TabsContent>
 
           <TabsContent value="people">
+            <FindContacts companyId={co.id} domain={co.domain} configured={p.apolloConfigured} />
             {p.people.length === 0 ? <EmptyState icon={<Users className="h-5 w-5" />} title="No people linked yet">Add a prospect with Quick Add and enter this company’s name or domain to link them here.</EmptyState> : (
               <Card className="divide-y divide-border">{p.people.map((x) => (
                 <Link key={x.id} href={`/prospects/${x.id}`} className="flex flex-wrap items-center gap-3 px-4 py-2.5 hover:bg-subtle">

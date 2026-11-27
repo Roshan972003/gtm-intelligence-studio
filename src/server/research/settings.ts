@@ -22,6 +22,8 @@ export const ResearchSettingsSchema = z.object({
   cacheEnabled: z.boolean().default(true),
   respectRobots: z.boolean().default(true),
   searchProvider: z.enum(["none", "brave"]).default("none"),
+  /** Optional: one extra Gemini call with Google Search grounding to FIND public pages; they are then fetched and verified like any other source. Off by default. */
+  groundedDiscovery: z.boolean().default(false),
 });
 export type ResearchSettings = z.infer<typeof ResearchSettingsSchema>;
 export const DEFAULT_RESEARCH_SETTINGS: ResearchSettings = ResearchSettingsSchema.parse({});

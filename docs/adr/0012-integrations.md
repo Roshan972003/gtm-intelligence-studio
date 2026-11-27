@@ -1,0 +1,2 @@
+# ADR-0012 – Apollo, Gmail and grounded discovery
+**Status:** accepted. Apollo reveals are explicit, cached per Apollo id and credit-confirmed. Gmail is the single send path, guarded in a fixed order, DRY_RUN-default, with a persisted attempt row (partial unique index) so duplicates are impossible and uncertain outcomes are reconciled via Gmail before any retry. Tokens are encrypted at rest. Replies are imported by external id from threads we sent only. Grounding contributes URLs, never evidence. No background workers: sync and reveal are user-triggered.

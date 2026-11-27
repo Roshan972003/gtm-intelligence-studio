@@ -175,7 +175,7 @@ export async function unarchiveDraft(c: Ctx, draftId: string) {
 export type ApproveInput = { acknowledge?: boolean; reason?: string };
 /**
  * Explicit human approval. Re-evaluates against the LIVE context first. Hard failures, suppression, identity problems and draft-testing instructions can never be overridden
- * (no score override exists). Soft warnings need an acknowledgement with a recorded reason. Approval never sends anything.
+ * (no score override exists). Soft warnings need an acknowledgement with a recorded reason. Approval never sends anything (sending is a separate, explicitly confirmed step).
  */
 export async function approveDraft(c: Ctx, draftId: string, i: ApproveInput = {}): Promise<{ approval: ApprovalRow; warnings: string[] }> {
   const d = await getDraft(c, draftId); if (d.archivedAt || d.status === "archived") throw new DomainError("conflict", "Archived drafts cannot be approved.");

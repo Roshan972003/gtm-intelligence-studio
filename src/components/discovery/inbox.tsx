@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Sparkles } from "lucide-react";
 import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui/primitives";
+import { syncRepliesAction } from "@/app/actions/integrations";
 import { ErrorNote, useAction } from "@/components/crm/use-action";
 import { addMessageAction, analyseAction, deleteMessageAction, suggestReplyAction } from "@/app/actions/discovery";
 import { CopyButton } from "@/components/outreach/bits";
@@ -16,12 +17,12 @@ const KIND: Record<string, string> = { reply: "Their reply", sent: "What you sen
 const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 export function Inbox({ threads, prospects, selected, thread }: { threads: { prospectId: string; name: string | null; company: string | null; n: number; replies: number; last: string | null }[]; prospects: { id: string; name: string }[]; selected: string | null; thread: { name: string; messages: Msg[]; analysis: { summary: string; simulated: boolean; unknowns: string[] } | null; stale: boolean; findings: Finding[]; suppressed: boolean } | null }) {
-  const router = useRouter(); const add = useAction(); const an = useAction(); const rp = useAction(); const del = useAction();
+  const router = useRouter(); const add = useAction(); const an = useAction(); const rp = useAction(); const del = useAction(); const sync = useAction(); const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [kind, setKind] = useState("reply"); const [channel, setChannel] = useState("email"); const [at, setAt] = useState(nowLocal); const [body, setBody] = useState(""); const [reply, setReply] = useState<{ reply: string; rationale: string; simulated: boolean } | null>(null);
   const groups = thread ? Object.entries(Object.groupBy(thread.findings.filter((f) => f.type !== "next_question"), (f) => f.type)) : []; const questions = thread?.findings.filter((f) => f.type === "next_question") ?? [];
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="space-y-3"><Field label="Add a response for…"><Select value={selected ?? ""} onChange={(e) => { if (e.target.value) router.push(`/conversations?prospect=${e.target.value}`); }}><option value="">Choose a contact</option>{prospects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+      <aside className="space-y-3"><div className="space-y-1"><Button size="sm" disabled={sync.pending} onClick={() => void sync.run(() => syncRepliesAction(), { onOk: (r) => setSyncMsg(`${r.imported} new repl${r.imported === 1 ? "y" : "ies"} imported · ${r.duplicates} already had${r.optOuts ? ` · ${r.optOuts} opt-out(s) suppressed` : ""}`) })} data-testid="sync-replies">{sync.pending ? "Syncing…" : "Sync replies from Gmail"}</Button>{syncMsg && <p role="status" className="text-xs text-muted">{syncMsg}</p>}<ErrorNote error={sync.error} /></div><Field label="Add a response for…"><Select value={selected ?? ""} onChange={(e) => { if (e.target.value) router.push(`/conversations?prospect=${e.target.value}`); }}><option value="">Choose a contact</option>{prospects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
         <ul className="divide-y divide-border rounded-lg border border-border">{threads.map((t) => <li key={t.prospectId}><Link href={`/conversations?prospect=${t.prospectId}`} className={`block px-3 py-2 text-[13px] hover:bg-subtle ${t.prospectId === selected ? "bg-primary-soft" : ""}`}><div className="font-medium">{t.name ?? "Unnamed"}</div><div className="text-xs text-muted">{t.company} · {t.n} message(s){t.replies ? ` · ${t.replies} from them` : ""}</div></Link></li>)}{!threads.length && <li className="p-4 text-center text-xs text-muted">No conversations yet. Choose a contact to paste their reply.</li>}</ul></aside>
       <section className="min-w-0 space-y-5">
         {!selected || !thread ? <p className="rounded-xl border border-dashed border-border-strong p-10 text-center text-[13px] text-muted">Choose a contact, then paste their email reply, LinkedIn response, a whole conversation, or your meeting notes.</p> : <>
