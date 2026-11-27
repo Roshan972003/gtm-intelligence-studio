@@ -186,3 +186,12 @@ The tool passes this in; if an item is missing, leave it out rather than guess.
 • Sender name, program and reply-to address (section 1)
 Output: subject line, plain-text body under 120 words, the one fact used and its source URL.
 Student research outreach context Page 6
+
+
+## 11. Team additions (after the original document)
+Every email must also ask, in one short ask, and we want the analysis to track the answers:
+1. FIRST: are they using anything at all as a marketing CRM?
+2. If so, what do they love about it, and where is the friction? If not, what is in the way of having one?
+3. How do they manage campaigns?
+4. How do they track and analyze them?
+These sit inside the single ask (a reply of a line or two, or a 15-minute call). Required in every email: warm greeting, "We're Roshan and Divyatej, students at <school>", pain points, the questions above, "I'm not selling anything", an easy way to say no, and the closing line "It will be really helpful to understand your answer." Under 120 words.
