@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1 – Hunter + Serper sourcing (2026-11-27)
+- Find companies via Serper web search; find contacts via Hunter domain search (credit-aware, cached, suppression-safe); Apollo seniority mapped to the CRM scale; Apollo optional.
+
 ## 0.7.0 – Outreach tracking & analytics (2026-11-27)
 ### Added
 - Gmail sync records bounces (hard bounces suppress the address), automatic replies and opt-outs separately from human replies; response classes (11) stored per message (rules for bounce/auto-reply/opt-out, Gemini for the rest) and question-level answers mapped to configured discovery questions (verbatim quote required), all inside the existing single analysis call + cache.

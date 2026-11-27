@@ -25,6 +25,7 @@ Phases 1–4 complete. Live: Overview, Prospects, Companies, Campaigns, Import, 
 ## Integrations (ADR-0012, docs/INTEGRATIONS.md)
 - Apollo: search is free and returns no emails; reveal only for selected people after a credit confirmation; phone/waterfall never requested; Apollo ids cached in `apollo_people` (no double charge). Gmail: OAuth tokens AES-GCM encrypted in `integration_credentials`; scopes send+read only.
 - `sendViaGmail` order is fixed: explicit confirm of the exact content hash → live `revalidateApproval` → eligibility/suppression → DRY_RUN (default ON; real sending only with `DRY_RUN=false`) → duplicate/uncertain-attempt guard → `pending` row → send. Never add a send path that skips it; never send AI-generated replies.
+- Sourcing: Serper finds companies, Hunter finds contacts (search = paid step, cached; add = free, from the stored search only); Apollo optional. Provider data is unverified.
 - Replies are imported only from threads we sent, only from the recipient, de-duplicated by `external_id`; opt-outs suppress. Grounding only discovers URLs – they are fetched and verified like any source.
 
 ## Efficiency rules (permanent)
