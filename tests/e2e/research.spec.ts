@@ -95,7 +95,7 @@ test("10. configure the AI provider without exposing secrets", async ({ page }) 
   await page.goto("/settings"); await expect(page.getByText("AI provider").first()).toBeVisible(); await expect(page.getByText("Not set", { exact: true })).toBeVisible();
   await page.getByLabel("Provider").selectOption("gemini"); await page.getByLabel("Gemini model").fill("some-model"); await page.getByRole("button", { name: "Save provider" }).click(); await expect(page.getByText("Saved.")).toBeVisible();
   await page.getByRole("button", { name: "Test connection" }).click(); await expect(page.getByText("GEMINI_API_KEY is not set on the server.")).toBeVisible();
-  const html = await page.content(); expect(html).not.toMatch(/AIza[0-9A-Za-z_-]{20,}/); expect(html).not.toMatch(/GEMINI_API_KEY=/);
+  const html = await page.content(); expect(html).not.toMatch(/AIza[0-9A-Za-z_-]{20,}/); expect(html).not.toMatch(/GEMINI_API_KEY=[A-Za-z0-9_.-]{12,}/);   // the setup help shows a placeholder, never a value
   await page.goto("/companies?q=acme%20fixture"); await page.getByRole("link", { name: /Acme Fixture/ }).first().click(); await page.getByRole("tab", { name: "Research & evidence" }).click(); await page.getByRole("button", { name: "Quick research" }).click();
   const d = page.getByRole("dialog"); await d.getByRole("button", { name: "Preview scope" }).click(); await expect(d.getByText(/GEMINI_API_KEY is not set/)).toBeVisible(); await expect(d.getByRole("button", { name: /^Start \w+ research$/ })).toBeDisabled();
   await page.keyboard.press("Escape");
