@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { companies, prospects } from "@/db/schema";
+import { companies, discoveryFindings, prospects } from "@/db/schema";
 import type { Ctx } from "../db/context";
 import type { Q } from "../db/client";
 import { ProspectInputSchema, MANUAL_STATUSES, ENGAGEMENT_LABELS, type Origin, type ProspectInput } from "@/lib/crm/types";
@@ -178,6 +178,7 @@ export async function deleteProspectPermanently(c: Ctx, id: string, confirmText:
     if (!p.archivedAt) throw new DomainError("conflict", "Archive the prospect first. Permanent deletion is only available for archived prospects.");
     if (confirmText.trim() !== (p.displayName ?? p.emailNormalized ?? "")) throw new DomainError("validation", "Type the prospect's exact name (or email) to confirm.");
     if (p.engagementStatus === "suppressed") throw new DomainError("conflict", "Suppressed contacts cannot be deleted: the suppression record must be preserved.");
+    await tx.delete(discoveryFindings).where(and(eq(discoveryFindings.workspaceId, c.ws), eq(discoveryFindings.prospectId, id)));   // findings derived from this person's conversations (no cascade on this FK)
     await releaseAliases(tx, c, "prospect", id);
     await tx.delete(prospects).where(own(c, id));
     await logEvent(tx, c, { entityType: "prospect", entityId: id, companyId: p.companyId, type: "prospect.deleted", summary: "Prospect permanently deleted" });

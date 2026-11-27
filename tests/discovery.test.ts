@@ -21,6 +21,15 @@ async function person(name = "Jane Doe", industry = "Retail") { const co = await
 const analyser = (findings: object[]) => { const p = scripted({ "discovery.analyse": () => ({ summary: "S", findings, unknowns: ["budget"] }), "inbox.reply": () => ({ reply: "Thanks Jane.", rationale: "r" }) }); return p; };
 const at = new Date("2026-01-05T10:00:00Z");
 
+describe("permanent deletion", () => {
+  it("a prospect with analysed conversations can be permanently deleted (its findings go with it)", async () => {
+    const p = await person(); await addMessage(c, { prospectId: p.id, channel: "email", kind: "reply", body: REPLY, occurredAt: at }); await analyseConversation(c, p.id, { provider: analyser([{ category: "tool", statement: "Uses HubSpot", quote: "We use HubSpot and a lot of spreadsheets." }]) });
+    expect(await db.select().from(discoveryFindings)).not.toHaveLength(0);
+    const { setProspectsArchived, deleteProspectPermanently } = await import("@/server/services/prospects"); await setProspectsArchived(c, [p.id], true); await deleteProspectPermanently(c, p.id, p.displayName ?? "");
+    expect(await db.select().from(discoveryFindings)).toHaveLength(0); expect(await db.select().from(conversationMessages)).toHaveLength(0);
+  });
+});
+
 describe("inbox", () => {
   it("stores customer text verbatim, supports several entries/channels, rejects future dates, and marks the contact as replied", async () => {
     const p = await person(); const raw = "  Hi,\r\nline two  \n\n  "; const m = await addMessage(c, { prospectId: p.id, channel: "email", kind: "reply", body: raw, occurredAt: at });
