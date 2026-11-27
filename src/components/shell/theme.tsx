@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/primitives";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  return <NextThemes attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>{children}</NextThemes>;
+  return <NextThemes attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>{children}</NextThemes>;
 }
 const noop = () => () => {};
 export function ThemeToggle() {

@@ -19,3 +19,13 @@ export function detectAutoReply(h: H, subject: string): boolean {
   const as = h("auto-submitted").toLowerCase(); if (as && as !== "no") return true;
   return /auto_reply|auto-reply|bulk|junk/i.test(h("precedence")) || !!h("x-autoreply") || !!h("x-autorespond") || /^(automatic reply|auto(matic)?[- ]?reply|out of office|autoreply)\b/i.test(subject.trim());
 }
+
+/** Inbox tabs group the 11 response classes into five intents a person can act on. */
+export const INTENT_TABS = [
+  { key: "all", label: "All", classes: [] as string[] },
+  { key: "interested", label: "Interested", classes: ["positive_interest", "pilot_interest", "requested_info"] },
+  { key: "answered", label: "Answered", classes: ["answered_discovery", "partial_answer"] },
+  { key: "referral", label: "Referral", classes: ["referral"] },
+  { key: "objection", label: "Objection", classes: ["objection", "not_interested", "opt_out"] },
+  { key: "auto", label: "Auto / bounce", classes: ["automatic_reply", "bounce"] },
+] as const;

@@ -52,7 +52,7 @@ export async function addMessage(c: Ctx, i: { prospectId: string; channel: strin
 export async function deleteMessage(c: Ctx, id: string) { await c.db.delete(conversationMessages).where(and(eq(conversationMessages.workspaceId, c.ws), eq(conversationMessages.id, id))); }
 
 export async function listThreads(c: Ctx) {
-  return c.db.select({ id: conversations.id, prospectId: prospects.id, name: prospects.displayName, email: prospects.email, company: companies.name, n: sql<number>`(select count(*)::int from conversation_messages m where m.conversation_id = ${conversations.id})`, replies: sql<number>`(select count(*)::int from conversation_messages m where m.conversation_id = ${conversations.id} and m.kind in ('reply','transcript'))`, last: sql<Date>`(select max(m.sent_at) from conversation_messages m where m.conversation_id = ${conversations.id})` })
+  return c.db.select({ id: conversations.id, prospectId: prospects.id, name: prospects.displayName, email: prospects.email, company: companies.name, n: sql<number>`(select count(*)::int from conversation_messages m where m.conversation_id = ${conversations.id})`, replies: sql<number>`(select count(*)::int from conversation_messages m where m.conversation_id = ${conversations.id} and m.kind in ('reply','transcript'))`, last: sql<Date>`(select max(m.sent_at) from conversation_messages m where m.conversation_id = ${conversations.id})`, cls: sql<string | null>`(select coalesce(m.response_class, case m.kind when 'auto_reply' then 'automatic_reply' when 'bounce' then 'bounce' end) from conversation_messages m where m.conversation_id = ${conversations.id} and m.kind in ('reply','transcript','auto_reply','bounce') order by m.sent_at desc limit 1)` })
     .from(conversations).innerJoin(prospects, eq(prospects.id, conversations.prospectId)).leftJoin(companies, eq(companies.id, prospects.companyId)).where(eq(conversations.workspaceId, c.ws)).orderBy(desc(conversations.updatedAt)).limit(200);
 }
 export async function getThread(c: Ctx, prospectId: string) {
@@ -129,3 +129,12 @@ export async function suggestReply(c: Ctx, prospectId: string, o: { provider?: A
   return { reply: r.data.reply, rationale: r.data.rationale, simulated: provider.simulated, channel };
 }
 export type { Category };
+
+/** Read-only account context for the inbox side drawer: who they are, what we sent, and whether outreach is allowed. */
+export async function accountContext(c: Ctx, prospectId: string) {
+  const [p] = await c.db.select().from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, prospectId))); if (!p) return null;
+  const [co] = p.companyId ? await c.db.select({ name: companies.name, industry: companies.industry, domain: companies.domain, id: companies.id }).from(companies).where(eq(companies.id, p.companyId)) : [];
+  const sent = await c.db.select({ at: conversationMessages.sentAt }).from(conversationMessages).innerJoin(conversations, eq(conversations.id, conversationMessages.conversationId)).where(and(eq(conversations.workspaceId, c.ws), eq(conversations.prospectId, prospectId), eq(conversationMessages.kind, "sent"))).orderBy(desc(conversationMessages.sentAt));
+  const elig = await contactEligibility(c, prospectId);
+  return { role: p.designation, status: p.engagementStatus, company: co ?? null, sends: sent.length, lastSent: sent[0]?.at ?? null, eligible: elig.eligible, reasons: elig.reasons };
+}

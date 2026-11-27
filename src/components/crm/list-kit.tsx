@@ -157,7 +157,7 @@ export function DataTable<T extends { id: string }>({ rows, cols, hidden, select
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((r) => (
-            <tr key={r.id} className={cn("hover:bg-subtle/60", selected.has(r.id) && "bg-primary-soft/40")}>
+            <tr key={r.id} data-kb-item className={cn("group transition-colors hover:bg-subtle/60", selected.has(r.id) && "bg-primary-soft/40")}>
               <td className="px-3 py-2"><input type="checkbox" aria-label="Select row" checked={selected.has(r.id)} onChange={() => { const n = new Set(selected); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); setSelected(n); }} /></td>
               {visible.map((c) => <td key={c.id} className={cn("px-3 py-2 align-middle", c.className)}>{c.cell(r)}</td>)}
             </tr>

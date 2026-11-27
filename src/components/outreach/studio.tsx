@@ -14,6 +14,7 @@ import { ContextPanel } from "./context-panel";
 import { CopilotPanel } from "./copilot-panel";
 import { IntelPanel } from "./intel-panel";
 import { MessagePanel } from "./message-panel";
+import { SignalsPane } from "./signals-pane";
 import type { ActiveJob, DraftExtra, DraftView, Limits, ResearchProgress, SenderView, StudioContext } from "./types";
 
 const ACTIVE = ["queued", "preparing", "generating", "evaluating", "refining"]; const R_ACTIVE = ["queued", "planning", "fetching", "extracting", "verifying", "analysing"];
@@ -56,7 +57,7 @@ export function Studio({ ctx, drafts, selectedId, extra, senders, limits, job, r
   const live = drafts.filter((d) => d.status !== "archived"); const genActive = !!job && ACTIVE.includes(job.status);
   const quick = () => void gen.run(() => startGenerationAction({ prospectId: ctx.prospect.id, kinds: ctx.prospect.hasLinkedin ? ["email", "linkedin_dm"] : ["email"] }), { onOk: (r) => { if (r.blocked) gen.setError(r.blocked); } });
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className={cn("mx-auto space-y-5", live.length ? "max-w-6xl" : "max-w-3xl")}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div><h2 className="text-xl font-semibold tracking-tight">{name}</h2><p className="text-[13px] text-muted">{[ctx.prospect.designation, ctx.company?.name].filter(Boolean).join(" · ") || "No role or company on file"} · <Link className="underline-offset-2 hover:underline" href={`/prospects/${ctx.prospect.id}`}>Contact profile</Link></p></div>
         <div className="flex items-center gap-1.5"><Button variant="ghost" size="sm" onClick={() => setDrawer("options")}><SlidersHorizontal className="h-3.5 w-3.5" />Options</Button><Button variant="ghost" size="sm" onClick={() => setDrawer("details")} disabled={!selected}>Details</Button><Link href="/outreach/library" className="px-2 text-[13px] text-muted hover:text-foreground">All drafts</Link></div>
@@ -68,10 +69,11 @@ export function Studio({ ctx, drafts, selectedId, extra, senders, limits, job, r
         <div className="space-y-3 rounded-xl border border-dashed border-border-strong p-10 text-center"><p className="text-[15px] font-medium">No drafts yet</p><p className="text-[13px] text-muted">We&apos;ll write {ctx.prospect.hasLinkedin ? "an email and a LinkedIn message" : "an email"} using what we know about {ctx.company?.name ?? "them"}.</p>
           <Button variant="primary" disabled={gen.pending || !ctx.readiness.canGenerate} onClick={quick}>{gen.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}Generate outreach</Button><ErrorNote error={gen.error} /></div>
       ) : (
-        <section className={cn(switching && "pointer-events-none opacity-60")} aria-busy={switching} aria-label="Message workspace">
+        <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-8"><div className="hidden lg:block"><SignalsPane ctx={ctx} extra={extra} /></div>
+        <section className={cn("mx-auto w-full max-w-3xl", switching && "pointer-events-none opacity-60")} aria-busy={switching} aria-label="Message workspace">
           {comparing && selected ? <Compare drafts={drafts.filter((d) => d.kind === selected.kind && d.status !== "archived")} targetId={selected.id} onDone={() => router.refresh()} /> : null}
           <MessagePanel drafts={drafts} highlight={switching ? optimistic : null} selected={selected} onSelect={select} limits={limits} prospect={{ id: ctx.prospect.id, name }} company={ctx.company?.name ?? null} senderLabel={senderLabel} inspected={inspected} onInspect={(i) => { setInspected(i); if (i !== null) { setRight("intel"); setDrawer("details"); } }} comparing={comparing} onCompare={() => setComparing((c) => !c)} />
-        </section>
+        </section></div>
       )}
       {drawer === "options" && <Drawer title="Options & context" onClose={() => setDrawer(null)}><ContextPanel initial={ctx} initialKinds={initialKinds} senders={senders} limits={limits} activeJob={genActive} onStarted={() => { setDrawer(null); router.refresh(); }} /></Drawer>}
       {drawer === "details" && <Drawer title="Details: evidence, quality, history" onClose={() => setDrawer(null)}>

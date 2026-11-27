@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck } from "lucide-react";
 import { useQuickAdd } from "@/components/crm/quick-add";
@@ -27,6 +27,22 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
     const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((o) => !o); } };
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
   }, []);
+  const router = useRouter();
+  useEffect(() => {   // Linear/Superhuman-style list keys. Nothing here confirms or sends anything: E and ⌘↵ only open the normal review/confirm dialogs.
+    const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.("input,textarea,select,[contenteditable='true']");
+    const dialogOpen = () => !!document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']");
+    const h = (e: KeyboardEvent) => {
+      if (typing(e.target)) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !dialogOpen()) { window.dispatchEvent(new Event("gtm:send")); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return;
+      const items = [...document.querySelectorAll<HTMLElement>("[data-kb-item]")]; const cur = items.findIndex((x) => x.dataset.kbActive === "true");
+      if (e.key === "j" || e.key === "k") { if (!items.length) return; e.preventDefault(); const n = Math.max(0, Math.min(items.length - 1, cur + (e.key === "j" ? 1 : -1))); items.forEach((x) => { x.dataset.kbActive = "false"; }); items[n].dataset.kbActive = "true"; items[n].scrollIntoView({ block: "nearest" }); }
+      else if (e.key === "Enter" && cur >= 0) { const a = items[cur].querySelector<HTMLAnchorElement>("a[href]"); if (a) { e.preventDefault(); router.push(a.getAttribute("href")!); } }
+      else if (e.key === "e") window.dispatchEvent(new Event("gtm:approve"));
+      else if (e.key === "?") window.dispatchEvent(new Event("gtm:help"));
+    };
+    window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
+  }, [router]);
   const [prev, setPrev] = useState(pathname);
   if (prev !== pathname) { setPrev(pathname); setMobileOpen(false); }
   const current = NAV.find((n) => matchesNav(n, pathname));
