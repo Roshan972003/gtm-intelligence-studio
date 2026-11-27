@@ -3,43 +3,46 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: oklch(0.985 0.002 95);
-  --foreground: oklch(0.21 0.01 260);
-  --surface: oklch(1 0 0);
-  --subtle: oklch(0.965 0.003 95);
-  --muted-foreground: oklch(0.5 0.01 260);
-  --border: oklch(0.91 0.004 95);
-  --border-strong: oklch(0.84 0.006 95);
-  --primary: oklch(0.43 0.09 185);
-  --primary-foreground: oklch(0.99 0 0);
-  --primary-soft: oklch(0.95 0.03 185);
-  --success: oklch(0.5 0.12 150);
-  --success-soft: oklch(0.95 0.04 150);
-  --warning: oklch(0.55 0.12 70);
-  --warning-soft: oklch(0.96 0.05 85);
-  --danger: oklch(0.52 0.19 25);
-  --danger-soft: oklch(0.96 0.03 25);
-  --ring: oklch(0.43 0.09 185 / 0.45);
-  --radius: 0.5rem;
+  /* Apple-style: quiet grey canvas, white cards, one blue accent, hairline borders */
+  --background: #f5f5f7;
+  --foreground: #1d1d1f;
+  --surface: #ffffff;
+  --subtle: #efeff2;
+  --muted-foreground: #6e6e73;
+  --border: rgb(0 0 0 / 0.08);
+  --border-strong: rgb(0 0 0 / 0.14);
+  --primary: #0071e3;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e8f1fd;
+  --success: #1a8a3c;
+  --success-soft: #e6f5ea;
+  --warning: #a35200;
+  --warning-soft: #fff3df;
+  --danger: #d70015;
+  --danger-soft: #ffe9eb;
+  --ring: rgb(0 113 227 / 0.4);
+  --radius: 0.75rem;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
 }
 .dark {
-  --background: oklch(0.17 0.005 260);
-  --foreground: oklch(0.95 0.005 95);
-  --surface: oklch(0.2 0.006 260);
-  --subtle: oklch(0.235 0.006 260);
-  --muted-foreground: oklch(0.68 0.01 260);
-  --border: oklch(0.29 0.008 260);
-  --border-strong: oklch(0.37 0.01 260);
-  --primary: oklch(0.75 0.11 185);
-  --primary-foreground: oklch(0.18 0.02 185);
-  --primary-soft: oklch(0.27 0.04 185);
-  --success: oklch(0.74 0.13 150);
-  --success-soft: oklch(0.27 0.05 150);
-  --warning: oklch(0.8 0.12 85);
-  --warning-soft: oklch(0.29 0.05 85);
-  --danger: oklch(0.72 0.17 25);
-  --danger-soft: oklch(0.28 0.06 25);
-  --ring: oklch(0.75 0.11 185 / 0.5);
+  --background: #000000;
+  --foreground: #f5f5f7;
+  --surface: #1c1c1e;
+  --subtle: #2c2c2e;
+  --muted-foreground: #98989d;
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --primary: #0a84ff;
+  --primary-foreground: #ffffff;
+  --primary-soft: rgb(10 132 255 / 0.18);
+  --success: #32d74b;
+  --success-soft: rgb(50 215 75 / 0.16);
+  --warning: #ffb340;
+  --warning-soft: rgb(255 179 64 / 0.16);
+  --danger: #ff453a;
+  --danger-soft: rgb(255 69 58 / 0.16);
+  --ring: rgb(10 132 255 / 0.5);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
 }
 
 @theme inline {
@@ -60,16 +63,25 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-ring: var(--ring);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --radius-md: var(--radius);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", var(--font-inter), system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.5rem;
+  --shadow-card: var(--shadow-card);
 }
 
 * { border-color: var(--border); }
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
-body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; letter-spacing: -0.011em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+h1, h2, h3 { letter-spacing: -0.022em; }
+html { scroll-behavior: smooth; }
+/* frosted glass used by the sidebar, header and dialogs */
+.glass { background: color-mix(in srgb, var(--surface) 72%, transparent); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; border-radius: 8px; }
 ::selection { background: var(--primary-soft); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
