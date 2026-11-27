@@ -21,7 +21,8 @@ const key = (env: NodeJS.ProcessEnv) => { if (!env.APOLLO_API_KEY) throw new Dom
 async function call(path: string, o: { method: "GET" | "POST"; query?: URLSearchParams; body?: unknown }, env: NodeJS.ProcessEnv, f: F): Promise<unknown> {
   const url = `${BASE}${path}${o.query?.size ? `?${o.query}` : ""}`;
   const res = await f(url, { method: o.method, headers: { "x-api-key": key(env), "content-type": "application/json", "cache-control": "no-cache" }, body: o.body ? JSON.stringify(o.body) : undefined, signal: AbortSignal.timeout(20_000) });
-  if (res.status === 401 || res.status === 403) throw new DomainError("validation", "Apollo rejected the API key (check APOLLO_API_KEY and that your plan includes API access).");
+  if (res.status === 401) throw new DomainError("validation", "Apollo rejected the API key (check APOLLO_API_KEY).");
+  if (res.status === 403) { const j = (await res.json().catch(() => ({}))) as { error?: string }; throw new DomainError("validation", `Apollo denied this endpoint: ${String(j.error ?? "your plan may not include API access").slice(0, 200)}`); }
   if (res.status === 429) throw new DomainError("rate_limited", `Apollo rate limit reached. Retry in ${res.headers.get("retry-after") ?? "a minute"}s.`);
   if (!res.ok) throw new DomainError("validation", `Apollo returned ${res.status}.`);
   return res.json();
