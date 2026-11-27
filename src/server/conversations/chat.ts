@@ -42,7 +42,7 @@ export async function ask(c: Ctx, i: { sessionId?: string | null; question: stri
   await c.db.insert(aiChatMessages).values({ workspaceId: c.ws, sessionId: sid, role: "user", content: q });
   const p = chatPrompts({ instructionsText: eff.resolution.compiledText, input: { question: q, history, sources: sources.map((s) => ({ ref: s.ref, kind: s.kind, text: s.text, who: s.who })), stats } });
   const r = await runStructured({ agent: "chat.answer", ...p, schema: ChatSchema, maxOutputTokens: 4000, timeoutMs: 90_000, cacheSalt: sources.map((s) => s.ref + s.text).join("|").slice(0, 4000) }, provider, { store: dbAiStore(c) });
-  const used = sources.filter((s) => r.data.citations.includes(s.ref) || r.data.answer.includes(`[${s.ref}]`));   // citations the model invented are dropped
+  const cited = new Set(r.data.citations.flatMap((x) => x.match(/\bS\d+\b/g) ?? [])); const used = sources.filter((s) => cited.has(s.ref) || r.data.answer.includes(`[${s.ref}]`));   // citations the model invented are dropped
   const [m] = await c.db.insert(aiChatMessages).values({ workspaceId: c.ws, sessionId: sid, role: "assistant", content: r.data.answer, citations: { sources: used, simulated: provider.simulated, sampleSize: stats.sampleSize } }).returning();
   return { sessionId: sid, messageId: m.id };
 }
