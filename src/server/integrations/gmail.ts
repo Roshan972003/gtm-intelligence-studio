@@ -8,6 +8,7 @@ import { contactEligibility, suppressProspect } from "../services/suppression";
 import { addMessage } from "../conversations/service";
 import { getDraft, getVersion, hashContent, revalidateApproval } from "../outreach/drafts";
 import { decryptJson, encryptJson } from "./crypto";
+import { getOutreachSettings } from "../outreach/settings";
 import { htmlWithPixel, openTrackingState, pixelUrl } from "./tracking";
 import { detectAutoReply, detectBounce } from "@/lib/discovery/classify";
 
@@ -109,6 +110,14 @@ async function afterSent(c: Ctx, sendId: string) {
   await addMessage(c, { prospectId: d.prospectId, channel: "email", kind: "sent", body: [v.subject ? `Subject: ${v.subject}` : "", v.body].filter(Boolean).join("\n\n"), occurredAt: s.sentAt ?? new Date() }, { externalId: s.gmailMessageId ? `gmail:${s.gmailMessageId}` : undefined, externalThreadId: s.gmailThreadId ?? undefined });
 }
 
+/** Contact policy: a person gets at most N emails in total, spaced out (counts Gmail sends and sends you logged manually). Applies to DRY_RUN checks too. */
+async function assertContactPolicy(c: Ctx, prospectId: string) {
+  const p = { id: prospectId }; const pol = await getOutreachSettings(c);
+  const earlier = [...(await c.db.select({ at: gmailSends.sentAt }).from(gmailSends).where(and(eq(gmailSends.workspaceId, c.ws), eq(gmailSends.prospectId, p.id), eq(gmailSends.status, "sent")))).map((x) => x.at), ...(await c.db.select({ at: outreachEvents.occurredAt }).from(outreachEvents).where(and(eq(outreachEvents.workspaceId, c.ws), eq(outreachEvents.prospectId, p.id), eq(outreachEvents.type, "manually_sent")))).map((x) => x.at)].filter((x): x is Date => !!x).sort((a, b) => b.getTime() - a.getTime());
+  if (earlier.length >= pol.maxSendsPerContact) throw new DomainError("conflict", `This person has already been emailed ${earlier.length} time(s). Your contact policy allows at most ${pol.maxSendsPerContact}.`);
+  if (earlier[0] && Date.now() - earlier[0].getTime() < pol.minDaysBetweenSends * 86_400_000) throw new DomainError("conflict", `The last email to this person was sent on ${earlier[0].toISOString().slice(0, 10)}. Wait at least ${pol.minDaysBetweenSends} days before the next one.`);
+}
+
 /**
  * Send ONE approved email draft via Gmail. Order matters: explicit confirmation of the exact content hash → live re-validation of approval (content, recipient, suppression, archive, evidence)
  * → DRY_RUN → duplicate/uncertain-attempt guard → persisted `pending` row (unique index) → provider call → record. Nothing here is ever called for AI-generated replies.
@@ -122,7 +131,10 @@ export async function sendViaGmail(c: Ctx, i: SendInput, env: NodeJS.ProcessEnv 
   const [p] = await c.db.select().from(prospects).where(and(eq(prospects.workspaceId, c.ws), eq(prospects.id, d.prospectId))); const to = p?.emailNormalized;
   if (!p || !to) throw new DomainError("validation", "This contact has no email address.");
   const el = await contactEligibility(c, p.id); if (!el.eligible) throw new DomainError("conflict", `Recipient is not eligible: ${el.reasons[0]}`);
-  const checks = ["Explicit confirmation of this exact text", "Approval re-validated (content, recipient, evidence)", "Recipient not suppressed or archived"];
+  const [already] = await c.db.select({ id: gmailSends.id }).from(gmailSends).where(and(eq(gmailSends.workspaceId, c.ws), eq(gmailSends.draftId, d.id), eq(gmailSends.contentHash, hash), eq(gmailSends.status, "sent")));
+  if (already) throw new DomainError("conflict", "This exact message was already sent via Gmail.");   // clearer than the spacing rule
+  await assertContactPolicy(c, p.id);
+  const checks = ["Explicit confirmation of this exact text", "Approval re-validated (content, recipient, evidence)", "Recipient not suppressed or archived", "Contact policy (max emails per person, spacing)"];
   if (isDryRun(env)) { await logEvent(c.db, c, { entityType: "prospect", entityId: p.id, companyId: p.companyId, type: "outreach.gmail_dry_run", summary: "DRY_RUN: all send checks passed; nothing was sent", meta: { draftId: d.id } }); return { status: "dry_run", checks }; }
   const { token, account } = await accessToken(c, env, f);
   const [prior] = await c.db.select().from(gmailSends).where(and(eq(gmailSends.workspaceId, c.ws), eq(gmailSends.draftId, d.id), eq(gmailSends.contentHash, hash), inArray(gmailSends.status, ["pending", "uncertain", "sent"])));

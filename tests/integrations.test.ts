@@ -103,6 +103,16 @@ describe("Gmail send guards", () => {
     expect((await sends()).map((s) => s.status).sort()).toEqual(["failed", "sent"]);
     const r = await reconcileSends(c, a.draftId, ENV, none.f); expect(r.settled).toBe(0);
   });
+  it("contact policy: at most two emails per person and at least five days apart (also enforced during DRY_RUN checks)", async () => {
+    await connect(); const a = await approved(); const { f } = gmail(); const dry = { ...ENV, DRY_RUN: "true" } as unknown as NodeJS.ProcessEnv;
+    await sendViaGmail(c, { draftId: a.draftId, confirmHash: a.hash, confirmed: true }, ENV, f);
+    const next = async (tag: string) => { const d = await getDraft(c, a.draftId); const v = await getVersion(c, d.currentVersionId!); const body = v.body.replace(/\n\nThanks,[\s\S]*$/, "") + ` (${tag})\n\nThanks,`; await editDraft(c, a.draftId, { subject: v.subject, body }); await approveDraft(c, a.draftId, { acknowledge: true, reason: "test follow-up" }); const d2 = await getDraft(c, a.draftId); const v2 = await getVersion(c, d2.currentVersionId!); return hashContent(v2.subject, v2.body); };
+    const h2 = await next("one"); await expect(sendViaGmail(c, { draftId: a.draftId, confirmHash: h2, confirmed: true }, dry, f)).rejects.toThrow(/Wait at least 5 days/); await expect(sendViaGmail(c, { draftId: a.draftId, confirmHash: h2, confirmed: true }, ENV, f)).rejects.toThrow(/Wait at least 5 days/);
+    await db.update(gmailSends).set({ sentAt: new Date(Date.now() - 6 * 86_400_000) });   // the first email is now six days old
+    expect((await sendViaGmail(c, { draftId: a.draftId, confirmHash: h2, confirmed: true }, ENV, f)).status).toBe("sent");
+    await db.update(gmailSends).set({ sentAt: new Date(Date.now() - 6 * 86_400_000) }); const h3 = await next("two");
+    await expect(sendViaGmail(c, { draftId: a.draftId, confirmHash: h3, confirmed: true }, ENV, f)).rejects.toThrow(/already been emailed 2 time/); expect((await sends()).filter((x) => x.status === "sent")).toHaveLength(2);
+  });
   it("a definite rejection (4xx) is a failure, not an uncertain state", async () => {
     await connect(); const a = await approved(); await expect(sendViaGmail(c, { draftId: a.draftId, confirmHash: a.hash, confirmed: true }, ENV, gmail({ sendFails: "400" }).f)).rejects.toThrow(/rejected/); expect((await sends())[0].status).toBe("failed");
   });

@@ -16,6 +16,9 @@ export const OutreachSettingsSchema = z.object({
   linkedinConnectionChars: z.number().int().min(50).max(1000).default(300),
   linkedinMessageChars: z.number().int().min(100).max(8000).default(1000),
   maxEmailWords: z.number().int().min(40).max(400).default(140),
+  /** contact policy: at most this many emails per person in total (first + follow-ups), at least this many days apart */
+  maxSendsPerContact: z.number().int().min(1).max(5).default(2),
+  minDaysBetweenSends: z.number().int().min(0).max(30).default(5),
   minEmailWords: z.number().int().min(5).max(100).default(25),
   batchLimit: z.number().int().min(1).max(50).default(10),
   maxOutputTokens: z.number().int().min(1000).max(32_000).default(10_000),

@@ -17,6 +17,9 @@ Phases 1–4 complete. Live: Overview, Prospects, Companies, Campaigns, Import, 
 - Cache keys include provider, model, prompt version, evidence hashes, instruction hash. Bump `PROMPT_VERSIONS` when prompts change.
 - Tests use fixture sites (`tests/fixtures/sites`, `GTM_RESEARCH_FIXTURES`) + mock/scripted providers – no network, no keys.
 
+## Project context (read this first)
+- We are two students (Roshan & Divyatej) doing research outreach to US accounting, tax, legal and compliance firms. Not selling anything. Full brief: `docs/student-research-outreach-context.md`. Apply it to a workspace with `scripts/apply-context.ts` (needs SENDER_PROGRAM and REPLY_TO). Every email must greet warmly, say we are students, ask about pain points and what they use today (or whether they use anything), and end with "it will be really helpful to understand your answer". Contact policy: max 2 emails per person, 5+ days apart (enforced in `sendViaGmail`).
+
 ## Outreach (ADR-0011, docs/OUTREACH.md)
 - Generate ONLY via `generatePackage` / generation jobs. The model sees only the evidence allow-list from `buildContext`, never the recipient's email. AI output is untrusted: `analyseDraft` / `evaluateText` decide, and hard failures cannot be overridden.
 - Drafts are immutable versions (`insertVersion` / `addVersion`); approvals are bound to content hash + recipient + channel and re-validated (`revalidateApproval`). Never update version content in place.
