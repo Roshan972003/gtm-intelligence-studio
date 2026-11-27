@@ -38,7 +38,7 @@ const log = (o: object) => console.log(JSON.stringify(o));
   const db = await getDb(); const c = { db, ws: await ensureWorkspace(db), actor: "find-and-draft" };
   const seen = new Set<string>(); const cands: { domain: string; name: string; snippet: string }[] = [];
   for (const q of QUERIES) {
-    for (const page of [1, 2]) { try { const r = await findCompanies(c, { query: q, country: "us", num: 20, page }); log({ search: q, page, cached: r.cached, results: r.candidates.length });
+    for (const page of [1, 2]) { try { const r = await findCompanies(c, { query: q, country: "us", num: 20, page }).catch(async (e) => { if (/too many requests/i.test(String(e?.message))) { await new Promise((ok) => setTimeout(ok, 65_000)); return findCompanies(c, { query: q, country: "us", num: 20, page }); } throw e; }); log({ search: q, page, cached: r.cached, results: r.candidates.length });
       for (const x of r.candidates) if (x.status === "new" && !SKIP.test(x.domain) && !seen.has(x.domain)) { seen.add(x.domain); cands.push({ domain: x.domain, name: x.name, snippet: x.snippet }); } } catch (e) { log({ searchError: e instanceof Error ? e.message : "failed" }); } }
     if (cands.length >= WANT * 3) break;
   }

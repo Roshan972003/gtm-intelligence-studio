@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const PROMPT_VERSIONS = { generate: "outreach.generate@8", critique: "outreach.critique@8", refine: "outreach.refine@8", edit: "outreach.edit@8", copilot: "outreach.copilot@1" } as const;
+export const PROMPT_VERSIONS = { generate: "outreach.generate@9", critique: "outreach.critique@9", refine: "outreach.refine@9", edit: "outreach.edit@9", copilot: "outreach.copilot@1" } as const;
 
 export const STRATEGIES = ["curiosity", "discovery", "insight", "founder", "peer", "research", "problem", "direct_question", "feedback", "interview", "custom"] as const;
 export type StrategyId = (typeof STRATEGIES)[number];
@@ -28,7 +28,7 @@ export type DraftClaim = z.infer<typeof DraftClaimSchema>;
 
 export const CandidateSchema = z.object({
   assetKey: z.string().min(1).max(40), strategy: z.enum(STRATEGIES), label: z.string().max(80).default(""), subject: z.string().max(200).nullish(), body: z.string().min(1).max(4000),
-  discoveryObjective: z.string().max(300).default(""), primaryQuestion: z.string().max(400).default(""), rationale: z.string().max(700).default(""), weaknesses: z.array(z.string().max(240)).max(5).default([]), subjectOptions: z.array(z.string().max(200)).max(4).default([]), claims: z.array(DraftClaimSchema).max(14).default([]),
+  discoveryObjective: z.string().transform((v) => v.slice(0, 300)).default(""), primaryQuestion: z.string().transform((v) => v.slice(0, 400)).default(""), rationale: z.string().transform((v) => v.slice(0, 700)).default(""), weaknesses: z.array(z.string().max(240)).max(5).default([]), subjectOptions: z.array(z.string().max(200)).max(4).default([]), claims: z.array(DraftClaimSchema).max(14).default([]),
 });
 export type Candidate = z.infer<typeof CandidateSchema>;
 export const GenerateOutputSchema = z.object({ recommendedStrategy: z.enum(STRATEGIES), strategyReasoning: z.string().max(700).default(""), candidates: z.array(CandidateSchema).max(14) });

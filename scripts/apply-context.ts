@@ -43,10 +43,10 @@ const FIELDS: Record<string, string> = {
   "outreach.length": "Under 120 words in the body.",
   "outreach.tone": "Warm, modest and specific: students asking an expert for a favour, not a sales rep. Plain words, no jargon.",
   "outreach.cta": "One ask only: a reply of a sentence or two covering the marketing CRM question (using one at all, what they love, where the friction is), how they manage campaigns and how they track and analyze them, or a 15-minute call if they prefer. Make it easy to say no.",
-  "outreach.subjectLines": "Short, honest, specific to them: name the firm or the hook, for example: student question about [Firm] after [recent thing]. Never start with Re: or Fwd:. Avoid: Quick call?, Partnership opportunity, Following up on our conversation, Last chance.",
+  "outreach.subjectLines": "3 to 7 words, specific to the hook, natural and lower-key, like a colleague wrote it, for example: Your year-round tax work, or Richey May's Denver office. Never use the words student, outreach, survey, research or question in the subject. Never start with Re: or Fwd:. Avoid: Quick call?, Partnership opportunity, Following up on our conversation, Last chance.",
   "outreach.followUp": "At most ONE follow-up, 5 to 7 days after the first, using the same subject (never Re: or Fwd:). Short and kind, and it keeps the easier option of a one-line answer.",
   "outreach.personalisation": "Required: the opening hook is a recent, specific fact about THEIR firm or about THEM that appears in the evidence we hold. Prefer news, hires, expansions, events and published writing from the last 12 months. If the evidence holds nothing recent, use the most specific checkable fact available (offices, service lines, niche) and say so in the rationale. Never invent or guess a fact.",
-  "outreach.avoidWords": ["revolutionize", "leverage", "synergy", "cutting-edge", "streamline", "unlock", "AI-powered", "I'm not selling anything", "TaxDome", "Karbon", "CCH", "QuickBooks", "Clio", "MyCase", "HubSpot", "Mailchimp"].join("\n"),
+  "outreach.avoidWords": ["revolutionize", "leverage", "synergy", "cutting-edge", "streamline", "unlock", "AI-powered", "I'm not selling anything", "I noticed your role", "your role as", "campaigns", "touchpoints", "TaxDome", "Karbon", "CCH", "QuickBooks", "Clio", "MyCase", "HubSpot", "Mailchimp"].join("\n"),
 };
 const BLOCKS = [
   { title: "Every email must say who we are, what we ask, and how it ends", scope: "email", category: "content_rules", classification: "mandatory", priority: 1,
