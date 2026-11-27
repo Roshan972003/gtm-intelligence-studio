@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Sparkles } from "lucide-react";
 import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui/primitives";
+import { AnalysisDetail, type Detail, type QA } from "./analysis-detail";
 import { CLASS_LABELS, type ResponseClass } from "@/lib/discovery/classify";
 import { syncRepliesAction } from "@/app/actions/integrations";
 import { ErrorNote, useAction } from "@/components/crm/use-action";
@@ -17,7 +18,7 @@ type Finding = { id: string; type: string; statement: string; evidenceQuote: str
 const KIND: Record<string, string> = { reply: "Their reply", sent: "What you sent", transcript: "Full conversation", note: "Notes" };
 const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-export function Inbox({ threads, prospects, selected, thread }: { threads: { prospectId: string; name: string | null; company: string | null; n: number; replies: number; last: string | null }[]; prospects: { id: string; name: string }[]; selected: string | null; thread: { name: string; messages: Msg[]; analysis: { summary: string; simulated: boolean; unknowns: string[] } | null; stale: boolean; findings: Finding[]; suppressed: boolean } | null }) {
+export function Inbox({ threads, prospects, selected, thread }: { threads: { prospectId: string; name: string | null; company: string | null; n: number; replies: number; last: string | null }[]; prospects: { id: string; name: string }[]; selected: string | null; thread: { name: string; messages: Msg[]; analysis: { summary: string; simulated: boolean; unknowns: string[]; detail: Detail | null; answers: QA[] } | null; stale: boolean; findings: Finding[]; suppressed: boolean } | null }) {
   const router = useRouter(); const add = useAction(); const an = useAction(); const rp = useAction(); const del = useAction(); const sync = useAction(); const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [kind, setKind] = useState("reply"); const [channel, setChannel] = useState("email"); const [at, setAt] = useState(nowLocal); const [body, setBody] = useState(""); const [reply, setReply] = useState<{ reply: string; rationale: string; simulated: boolean } | null>(null);
   const groups = thread ? Object.entries(Object.groupBy(thread.findings.filter((f) => f.type !== "next_question"), (f) => f.type)) : []; const questions = thread?.findings.filter((f) => f.type === "next_question") ?? [];
@@ -42,6 +43,7 @@ export function Inbox({ threads, prospects, selected, thread }: { threads: { pro
           {thread.analysis && (
             <div className="space-y-3" data-testid="analysis"><div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-medium">Analysis</h4>{thread.analysis.simulated && <Badge tone="warning">Simulated</Badge>}{thread.stale && <Badge tone="warning">Conversation changed since – re-analyse</Badge>}</div>
               <p className="text-[13px]">{thread.analysis.summary}</p>
+              <AnalysisDetail detail={thread.analysis.detail} answers={thread.analysis.answers} />
               {groups.map(([cat, fs]) => <div key={cat}><h5 className="text-xs font-semibold uppercase tracking-wide text-muted">{CATEGORY_LABELS[cat as Category] ?? cat}</h5><ul className="mt-1 space-y-1.5">{fs!.map((f) => <li key={f.id} className="text-[13px]">{f.statement}{f.kind === "explicit" ? <blockquote className="mt-0.5 border-l-2 border-primary pl-2 text-xs text-muted">Customer said: “{f.evidenceQuote}”</blockquote> : f.kind === "unattributed" ? <blockquote className="mt-0.5 border-l-2 border-warning pl-2 text-xs text-muted">Quote from your notes or an unlabelled paste – speaker not confirmed: “{f.evidenceQuote}”</blockquote> : <span className="ml-1 text-xs text-muted">(AI interpretation – no direct quote)</span>}</li>)}</ul></div>)}
               {!!questions.length && <div><h5 className="text-xs font-semibold uppercase tracking-wide text-muted">Suggested next questions</h5><ul className="list-disc pl-5 text-[13px]">{questions.map((q) => <li key={q.id}>{q.statement}</li>)}</ul></div>}
               {!!thread.analysis.unknowns.length && <p className="text-xs text-muted">Not revealed: {thread.analysis.unknowns.join(" · ")}</p>}

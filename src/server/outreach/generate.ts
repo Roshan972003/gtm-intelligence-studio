@@ -23,10 +23,13 @@ export type PackageResult =
   | { ok: false; blocked: true; readiness: Readiness; counters: Counters }
   | { ok: true; packageId: string; draftIds: string[]; counters: Counters; noEligibleDraft: boolean; simulated: boolean; readiness: Readiness; notes: string[] };
 
+/** Em/en dashes used as punctuation become commas; hyphenated words are untouched. */
+export const plainDashes = (t: string) => t.replace(/\s*[—–]\s*/g, ", ").replace(/,\s*,/g, ",");
+
 const ANGLES = [
-  "Recommended evidence-led approach: one specific, eligible observation (only if evidence exists) followed by one open question.",
-  "Direct, low-friction customer-discovery question: the question comes first with a one-line honest reason for asking.",
-  "Alternative context-driven approach: a different opening, framing and style from the other emails (e.g. curiosity about how they work, or a hedged question).",
+  "The honest research note: one modest reason you chose THEM (their role, or one eligible evidence item), one plain line about who you are and what you are trying to learn (not selling, still figuring it out), then ONE open question about how they handle a real piece of their work today.",
+  "The curious peer: open with a genuine, specific curiosity about how people in their role deal with one concrete task (use eligible evidence only if it really fits), admit what you do not know, ask what is clumsy or slow about it, and make a one-line reply feel enough.",
+  "The short and human: 3-4 sentences. Lead with the question in plain words, then one honest line on why you are asking and that you are listening, not pitching. No scene-setting.",
 ];
 const extraAngle = (n: number) => `Another materially different angle (#${n}) – e.g. peer-style curiosity, a hedged workflow question or a feedback request. Must not resemble the other emails.`;
 
@@ -90,6 +93,7 @@ export async function generatePackage(c: Ctx, input: PackageInput, deps?: Partia
   const g = generatePrompts({ instructionsText: ctx.instructionText, input: gi, genericPhrases: settings.genericPhrases });
   const gen: AiResult<ReturnType<typeof GenerateOutputSchema.parse>> = await runStructured({ agent: "outreach.generate", ...g, schema: GenerateOutputSchema, maxOutputTokens: settings.maxOutputTokens, timeoutMs: settings.aiTimeoutMs, forceRefresh: input.forceRefresh, cacheSalt: cacheSaltFor(ctx, { strategy: chosen, assets, s: settings, purpose: "gen" }) }, provider, { store, signal });
   addUsage(counters, gen);
+  for (const x of gen.data.candidates) { x.body = plainDashes(x.body); if (x.subject) x.subject = plainDashes(x.subject); x.claims = x.claims.map((cl) => ({ ...cl, excerpt: plainDashes(cl.excerpt) })); }   // em/en dashes read as machine-written; claims keep matching the body
 
   // ---- deterministic validation of every candidate (AI output is untrusted) ----
   await deps?.onStage?.("evaluating");
@@ -129,7 +133,7 @@ export async function generatePackage(c: Ctx, input: PackageInput, deps?: Partia
       const weak = [...primary.evaluation.hardFailures, ...primary.evaluation.softWarnings].slice(0, 8).map((i) => ({ severity: i.severity, message: i.message, suggestion: i.fix }));
       const rp = refinePrompts({ instructionsText: ctx.instructionText, input: { ...critiqueInput(ctx, gi, []), target: { assetKey: primary.asset.key, subject: primary.cand.subject ?? null, body: primary.body, claims: primary.cand.claims }, weaknesses: weak, maxChars: maxCharsFor(primary.asset.kind, settings) } });
       const rr = await runStructured({ agent: "outreach.refine", ...rp, schema: RefineOutputSchema, maxOutputTokens: settings.maxOutputTokens, timeoutMs: settings.aiTimeoutMs, forceRefresh: input.forceRefresh, cacheSalt: cacheSaltFor(ctx, { strategy: chosen, assets: [primary.asset], s: settings, purpose: "ref" }) + fingerprint(primary.body) }, provider, { store, signal });
-      addUsage(counters, rr);
+      addUsage(counters, rr); rr.data.body = plainDashes(rr.data.body); if (rr.data.subject) rr.data.subject = plainDashes(rr.data.subject); rr.data.claims = rr.data.claims.map((cl) => ({ ...cl, excerpt: plainDashes(cl.excerpt) }));
       const body2 = primary.asset.channel === "email" ? withSignature(rr.data.body, ctx.signature.text) : rr.data.body.trim(); const claims2 = refsToIds(rr.data.claims, ctx);
       let crit2: CritiqueItem | null = null;
       try {

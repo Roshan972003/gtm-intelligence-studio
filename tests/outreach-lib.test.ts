@@ -94,6 +94,17 @@ describe("soft quality warnings and personalisation test", () => {
     expect(analyseDraft(base({ allow: [ev()], body: body("I read that Acme Fixture builds marketing analytics software for retail brands. How do you plan campaigns?"), claims: cl })).substitution).toMatchObject({ genericOnly: false });
     const lim = analyseDraft(base()); expect(lim.substitution).toMatchObject({ limitedEvidence: true, genericOnly: false }); expect(ids(lim)).toContain("limited_evidence"); expect(ids(lim)).not.toContain("weak_personalisation");
   });
+  it("honest self-descriptions pass, an invented affiliation fails even inside a long sentence, and 'we have not built anything' is not a product claim", () => {
+    const sender = { name: "Roshan", designation: "Co-founder", organisation: "an early-stage project", affiliation: null, intro: null, approvedClaims: [], complete: true };
+    const run = (mid: string) => ids(analyseDraft(base({ sender, body: body(mid) })), "hard");
+    expect(run("I'm a co-founder of an early-stage project, and I'm exploring how marketing teams coordinate campaigns. How do you plan yours?")).not.toContain("sender_misrepresentation");
+    expect(run("I'm the CEO of Acme Corp, and I'm exploring how marketing teams coordinate campaigns. How do you plan yours?")).toContain("sender_misrepresentation");
+    expect(run("We haven't built anything yet and I'm just listening. How do you plan campaigns?")).not.toContain("unsupported_product_claim");
+    expect(run("We've built a platform that plans campaigns for you. How do you plan yours?")).toContain("unsupported_product_claim");
+  });
+  it("withSignature never doubles the sign-off when the configured signature already starts with one", () => {
+    expect(withSignature("Hi Sam,\n\nPara.\n\nThanks,", "Thanks,\n\nRoshan\nCo-founder")).toBe("Hi Sam,\n\nPara.\n\nThanks,\n\nRoshan\nCo-founder"); expect(withSignature("Hi Sam,\n\nPara.", "Thanks,\n\nRoshan")).toBe("Hi Sam,\n\nPara.\n\nThanks,\n\nRoshan");
+  });
   it("splitSections / withSignature keep structure and replace any model-written signature with the configured one", () => {
     const s = splitSections("Hi Priya,\n\nPara one.\n\nThanks,\nFake Name\nFake Org"); expect(s).toMatchObject({ greeting: "Hi Priya,", closing: "Thanks,", signature: ["Fake Name", "Fake Org"] });
     expect(withSignature("Hi Priya,\n\nPara.\n\nThanks,\nFake Name", "Sam Rivera\nSignal Lab")).toBe("Hi Priya,\n\nPara.\n\nThanks,\n\nSam Rivera\nSignal Lab"); expect(withSignature("Hi,\n\nPara.", "S")).toContain("Thanks,\n\nS");

@@ -19,7 +19,7 @@ export type CheckInput = {
 };
 export type Analysis = { issues: Issue[]; mappings: ClaimMapping[]; substitution: { specificTerms: string[]; genericOnly: boolean; limitedEvidence: boolean }; wordCount: number; charCount: number; questionCount: number; genericHits: string[]; salesHits: string[]; usedEvidenceIds: string[]; sections: Sections };
 
-export const DEFAULT_GENERIC_PHRASES = ["hope this email finds you well", "hope this message finds you well", "incredibly impressed by your journey", "i have been following your company closely", "i've been following your company closely", "in today's fast-paced", "pick your brain", "revolutionary ai-powered", "unlock unprecedented growth", "game-changing", "touch base", "circle back", "synergy", "i came across your profile and was impressed"];
+export const DEFAULT_GENERIC_PHRASES = ["hope this email finds you well", "hope this message finds you well", "incredibly impressed by your journey", "i have been following your company closely", "i've been following your company closely", "in today's fast-paced", "pick your brain", "revolutionary ai-powered", "unlock unprecedented growth", "game-changing", "touch base", "circle back", "synergy", "i came across your profile and was impressed", "i wanted to reach out", "reaching out because", "quick question", "i'd love to connect", "are you the right person", "we help companies like yours", "just following up", "i hope you are doing well", "i hope you're doing well", "leverage", "streamline", "stakeholders", "ecosystem", "best-in-class", "cutting-edge"];
 const SALES = /\b(revolutionary|game-?changing|unlock|supercharge|skyrocket|10x|best-in-class|cutting-edge|seamless(ly)?|turnkey|limited time|act now|don'?t miss|guaranteed|risk-free|exclusive offer|boost your)\b/i;
 const PRAISE = /\b(great|amazing|impressive|impressed|innovative|leading|world-class|love what|fantastic|incredible|inspiring|admire)\b/i;
 const FACTUAL = /\b(recently|noticed|saw that|saw your|read (your|about)|came across|launched|announced|raised|hiring|hired|expanded|rolled out|partnered|published|released|acquired|your (new|latest|recent|team|company|site|website|blog|product|platform|campaign)|you (recently|just|have|are|run|lead|built|founded|manage|use)|congrat)/i;
@@ -31,6 +31,11 @@ const RESEARCH_REVEAL = /\b(our (internal )?(research|analysis|data|records) (sh
 const MEETING = /\b(15|20|30)[- ]?(min|minute)|\b(quick|short) (call|chat|meeting)|\b(hop on|jump on|book|schedule) (a|some) (call|time|chat)|\bdemo\b|\b(calendar|calendly)\b/i;
 const URL_RE = /https?:\/\/\S+|\bwww\.\S+/i;
 const GREETING = /^(hi|hello|dear|hey|good (morning|afternoon|evening))\b/i;
+const SELF_CLAUSE = /\b(i('m| am)|we('re| are)|my|our)\b/i; const IDENTITY_MARK = /\b(part of|member of|founder|co-?founder|ceo|cto|coo|director|head of|manager|lead|professor|student|researcher|engineer|at|of|with|from|team|company|startup|organi[sz]ation|project|studio|agency|firm|lab|school|university)\b/i;
+/** A sender statement is supported when EVERY self-describing clause that carries an identity marker is covered by the sender profile (so a made-up affiliation cannot hide inside a long, otherwise-honest sentence). */
+const senderClausesOk = (s: string, profile: string) => { const cl = s.split(/\s*(?:,|;|—|–|\band\b|\bbut\b)\s*/i).map((x) => x.trim()).filter(Boolean).filter((x) => SELF_CLAUSE.test(x) && IDENTITY_MARK.test(x)); return cl.every((x) => overlap(x, profile) >= 0.6); };
+/** Honest disclosures that deny a product exist are not product claims. */
+const NO_PRODUCT = /\b(haven'?t|have not|hasn'?t|nothing (is |has been )?(built|for sale|live)|not (selling|building a|pitching)|no (product|pitch)|(research|discovery|exploration|early|idea) (phase|stage)|still (figuring|working out|exploring|learning)|just (exploring|learning|listening))\b/i;
 const CLOSING = /^(best( regards| wishes)?|regards|kind regards|warm regards|thanks|thank you|many thanks|cheers|warmly|sincerely|take care|appreciate (it|your time))[,.! ]*$/i;
 const HEDGE = /\b(may|might|could|wonder(ing)?|curious|imagine|suspect|guess|perhaps|possibly|if (that|this|it))\b/i;
 const ASSUMES_PROBLEM = /\b(you('re| are) (struggling|losing|wasting|behind|frustrated)|your (pain|struggle|problem|bottleneck) (is|with)|must be (frustrat|difficult|hard|painful)|i know (you|how)|you (need|can'?t|don'?t have))\b/i;
@@ -57,11 +62,13 @@ export function splitSections(body: string): Sections {
 
 /** Keeps everything up to and including the closing line, then appends the configured signature (anything the model wrote after it is discarded). */
 export function withSignature(body: string, signature: string): string {
-  let text = body.replace(/\r/g, "").trimEnd(); const sig = signature.trim();
+  let text = body.replace(/\r/g, "").trimEnd().replace(/[ \t]+(thanks|thank you|best|cheers|regards|warmly),?$/i, ""); const sig = signature.trim();   // a sign-off written inline at the end of the last sentence
+
   while (sig && text.endsWith(sig)) text = text.slice(0, text.length - sig.length).trimEnd();   // never duplicate an existing signature
   const lines = text.split("\n"); let at = -1;
   for (let k = lines.length - 1; k >= 0; k--) if (CLOSING.test(lines[k].trim())) { at = k; break; }
-  const head = at >= 0 ? lines.slice(0, at + 1) : [...lines, "", "Thanks,"];
+  const sigOpensWithClosing = CLOSING.test(sig.split("\n")[0]?.trim() ?? "");   // the configured signature already carries its own sign-off
+  const head = at >= 0 ? lines.slice(0, sigOpensWithClosing ? at : at + 1) : sigOpensWithClosing ? lines : [...lines, "", "Thanks,"];
   return [...head, "", signature].join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 const refMap = (allow: AllowedEvidence[]) => new Map(allow.map((a) => [a.ref, a]));
@@ -137,10 +144,10 @@ export function analyseDraft(i: CheckInput): Analysis {
         if (ev.some((e) => e.simulated)) m.limitations.push("SIMULATED evidence");
       }
     } else if (type === "sender_fact" || (!isQ && SENDER_ID.test(s))) {
-      type = "sender_fact"; m.type = "sender_fact"; const ok = sender && (normalizeForMatch(senderText(sender)).includes(normalizeForMatch(s)) || overlap(s, senderText(sender)) >= 0.6 || sender.approvedClaims.some((c) => overlap(c, s) >= 0.7));
+      type = "sender_fact"; m.type = "sender_fact"; const ok = sender && (normalizeForMatch(senderText(sender)).includes(normalizeForMatch(s)) || overlap(s, senderText(sender)) >= 0.6 || sender.approvedClaims.some((c) => overlap(c, s) >= 0.7) || senderClausesOk(s, senderText(sender)));
       m.status = ok ? "supported" : "unsupported"; if (!ok) add("sender_misrepresentation", "hard", "Describes the sender in a way the sender profile does not support.", "Use only configured sender details.", s);
     } else if (type === "product_statement" || (!isQ && PRODUCT.test(s))) {
-      m.type = "product_statement"; const ok = product.length > 0 && Math.max(alignment(s, product), overlap(s, product)) >= 0.5; m.status = ok ? "supported" : "unsupported";
+      m.type = "product_statement"; const ok = (NO_PRODUCT.test(s) && !PRODUCT.test(s)) || (product.length > 0 && Math.max(alignment(s, product), overlap(s, product)) >= 0.5); m.status = ok ? "supported" : "unsupported";
       if (!ok) add("unsupported_product_claim", "hard", product ? "Describes the product beyond what your Master Instructions state." : "Describes a product/capability but no product context is configured.", "Remove it, or add the statement to your Master Instructions.", s);
     } else if (type === "hypothesis") { m.status = "not_applicable"; const ev = m.evidenceRefs.map((r) => refs.get(r)).filter(Boolean) as AllowedEvidence[]; m.evidenceIds = ev.map((e) => e.id); ev.forEach((e) => used.add(e.id)); if (!hedged) add("unhedged_hypothesis", "soft", "A hypothesis is stated without hedging.", "Use “may/might/curious whether…”.", s); if (m.evidenceRefs.some((r) => !refs.has(r))) add("ineligible_evidence", "hard", "A hypothesis cites evidence that is not eligible.", undefined, s); }
     m.type = type; mappings.push(m);

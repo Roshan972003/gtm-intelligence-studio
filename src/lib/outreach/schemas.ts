@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const PROMPT_VERSIONS = { generate: "outreach.generate@1", critique: "outreach.critique@1", refine: "outreach.refine@1", edit: "outreach.edit@1", copilot: "outreach.copilot@1" } as const;
+export const PROMPT_VERSIONS = { generate: "outreach.generate@3", critique: "outreach.critique@3", refine: "outreach.refine@3", edit: "outreach.edit@3", copilot: "outreach.copilot@1" } as const;
 
 export const STRATEGIES = ["curiosity", "discovery", "insight", "founder", "peer", "research", "problem", "direct_question", "feedback", "interview", "custom"] as const;
 export type StrategyId = (typeof STRATEGIES)[number];
