@@ -96,7 +96,7 @@ export async function analyseConversation(c: Ctx, prospectId: string, o: { force
   // Per-question answers count only with a verbatim customer quote; classes never overwrite a rule/user class.
   const qa = r.data.questionAnswers.filter((x) => questions.some((q) => normalizeForMatch(q) === normalizeForMatch(x.question))).map((x) => { const q = x.quote?.trim() ?? ""; const src = q.length >= 8 ? sources.find((m) => m.attributed && m.n.includes(normalizeForMatch(q))) : undefined; return { question: questions.find((k) => normalizeForMatch(k) === normalizeForMatch(x.question))!, status: x.status, summary: x.summary, quote: src ? q : null, messageId: src?.id ?? null, verified: x.status === "not_answered" || !!src }; });
   const vq = (q: string | null | undefined) => { const t = q?.trim() ?? ""; return t.length >= 8 && sources.some((m) => m.attributed && m.n.includes(normalizeForMatch(t))) ? t : null; };   // quotes are kept only when verbatim in a customer-attributed message
-  const detail = { workflow: r.data.workflow.map((w) => ({ step: w.step, quote: vq(w.quote) })), painDetails: r.data.painDetails.map((p) => ({ ...p, quote: vq(p.quote) })), fit: r.data.fit ?? null, signals: r.data.signals ?? null, keyQuotes: r.data.keyQuotes.map(vq).filter((x): x is string => !!x) };
+  const detail = { workflow: r.data.workflow.map((w) => ({ step: w.step, quote: vq(w.quote) })), painDetails: r.data.painDetails.map((p) => ({ ...p, quote: vq(p.quote) })), fit: r.data.fit ?? null, signals: r.data.signals ?? null, crm: r.data.crm ? { usesAny: r.data.crm.usesAny, tools: r.data.crm.tools.filter((x) => sources.some((m) => m.attributed && m.n.includes(normalizeForMatch(x)))), loves: r.data.crm.loves.map((x) => ({ point: x.point, quote: vq(x.quote) })), frictions: r.data.crm.frictions.map((x) => ({ point: x.point, quote: vq(x.quote) })) } : null, keyQuotes: r.data.keyQuotes.map(vq).filter((x): x is string => !!x) };
   const analysisId = await c.db.transaction(async (tx) => {
     for (const k of r.data.messageClasses) { const m = ms.find((x) => x.id === k.messageId && (x.kind === "reply" || x.kind === "transcript")); if (m && m.classSource !== "rule" && m.classSource !== "user") await tx.update(conversationMessages).set({ responseClass: k.class, classSource: provider.simulated ? "mock" : "ai", classConfidence: k.confidence }).where(eq(conversationMessages.id, m.id)); }
     await tx.delete(discoveryFindings).where(and(eq(discoveryFindings.workspaceId, c.ws), eq(discoveryFindings.conversationId, t.conversation!.id)));
@@ -114,17 +114,28 @@ export async function configuredQuestions(c: Ctx, filled: { key: string; value: 
   const seen = new Set<string>(); return [...rows.map((r) => r.t), ...lines].filter((q) => q.length >= 8 && !seen.has(normalizeForMatch(q)) && !!seen.add(normalizeForMatch(q))).slice(0, 10);
 }
 
+/** Situational guidance for the reply writer. Honest by construction: we are students doing research, not selling. */
+function playbookHint(body: string): string {
+  const b = body.toLowerCase(); const h: string[] = [];
+  if (/who (are|is) (you|behind)|what is this|are you (selling|a vendor)|selling (anything|something)/.test(b)) h.push("They asked who we are or whether we sell. Answer plainly: we are students doing research and are not selling anything.");
+  if (/send (me )?(the )?(questions|them)|in writing/.test(b)) h.push("They asked for the questions in writing. List 3 to 5 short questions drawn from the configured discovery questions, nothing else.");
+  if (/\b(no time|too busy|zoom|call)\b/.test(b)) h.push("Offer the easiest way to answer: a two line email reply, no call needed.");
+  return h.length ? "\n\nREPLY PLAYBOOK: " + h.join(" ") : "";
+}
+
 /** A personalised next reply from the conversation. Suppressed contacts and blocked instructions refuse. Nothing is stored or sent – copy only. */
 export async function suggestReply(c: Ctx, prospectId: string, o: { provider?: AiProvider } = {}) {
   rateLimit(`reply:${c.ws}`, 20, 60_000);
   const t = await getThread(c, prospectId); if (!t.messages.length) throw new DomainError("validation", "Record their reply first.");
   const elig = await contactEligibility(c, prospectId); if (!elig.eligible) throw new DomainError("conflict", `Can't write to this contact: ${elig.reasons[0] ?? "not eligible"}`);
+  const lastReply = [...t.messages].reverse().find((m) => m.direction === "inbound");
+  if (lastReply && (lastReply.responseClass === "not_interested" || lastReply.responseClass === "opt_out")) return { reply: "Understood, thank you for letting me know. I won't contact you again.", rationale: "They declined. Send only a short courtesy, then mark them do-not-contact.", simulated: false, channel: (lastReply.channel === "linkedin" ? "linkedin" : "email") as "email" | "linkedin" };
   let provider; try { provider = o.provider ?? (await getAiProvider(c)); } catch (e) { throw new DomainError("validation", e instanceof Error ? e.message : "AI provider unavailable"); }
   const last = t.messages[t.messages.length - 1]; const channel = last.channel === "linkedin" ? "linkedin" : "email";
   const eff = await resolveEffective(c, { companyId: t.prospect.companyId, prospectId, scopes: [channel, "follow_up", "customer_discovery"] });
   if (eff.resolution.status === "blocked") throw new DomainError("conflict", `Instruction conflict: ${eff.resolution.blockingReasons[0] ?? "resolve it in AI Instructions"}`);
   const sender = await defaultSender(c); const [co] = t.prospect.companyId ? await c.db.select({ n: companies.name }).from(companies).where(eq(companies.id, t.prospect.companyId)) : [];
-  const p = replyPrompts({ instructionsText: eff.resolution.compiledText, input: { recipient: { firstName: t.prospect.firstName ?? t.prospect.displayName?.split(/\s+/)[0] ?? null, role: t.prospect.designation, company: co?.n ?? null }, sender: sender ? { name: sender.name, designation: sender.designation, organisation: sender.organisation } : null, channel, messages: t.messages.slice(-12).map((m) => ({ direction: m.direction, kind: m.kind, at: m.sentAt.toISOString().slice(0, 10), text: m.body.slice(0, 6000) })), analysisSummary: t.analysis?.summary ?? null, businessContext: productText(eff.resolution).slice(0, 1500) } });
+  const p = replyPrompts({ instructionsText: eff.resolution.compiledText, input: { recipient: { firstName: t.prospect.firstName ?? t.prospect.displayName?.split(/\s+/)[0] ?? null, role: t.prospect.designation, company: co?.n ?? null }, sender: sender ? { name: sender.name, designation: sender.designation, organisation: sender.organisation } : null, channel, messages: t.messages.slice(-12).map((m) => ({ direction: m.direction, kind: m.kind, at: m.sentAt.toISOString().slice(0, 10), text: m.body.slice(0, 6000) })), analysisSummary: t.analysis?.summary ?? null, businessContext: productText(eff.resolution).slice(0, 1500) + playbookHint(lastReply?.body ?? "") } });
   const r = await runStructured({ agent: "inbox.reply", ...p, schema: ReplySchema, maxOutputTokens: 2000, timeoutMs: 60_000, cacheSalt: contentHash(t.messages) }, provider, { store: dbAiStore(c) });
   return { reply: r.data.reply, rationale: r.data.rationale, simulated: provider.simulated, channel };
 }

@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { aiRequestLogs, companies, generationJobs, outreachDraftVersions, outreachDrafts, outreachEvents, outreachPackages, prospects, suppressionList } from "@/db/schema";
+import { getOutreachSettings } from "./settings";
 import type { Ctx } from "../db/context";
 import { toCsv } from "@/lib/crm/csv-export";
 import { buildContext, type ContextInput } from "./context";
@@ -46,7 +47,7 @@ export async function studioContext(c: Ctx, o: { prospectId: string; kinds?: Ass
     sender: x.sender ? { id: x.sender.id, label: x.sender.label, name: x.sender.name, designation: x.sender.designation, organisation: x.sender.organisation } : null, signature: x.signature,
     readiness: x.readiness, evidence: x.allow.items.map((e) => ({ id: e.id, ref: e.ref, scope: e.scope, category: e.category, claim: e.claim, excerpt: e.excerpt, tier: e.tier, confidence: e.confidence, sourceUrl: e.sourceUrl, sourceTitle: e.sourceTitle, simulated: e.simulated })), excluded: x.allow.excluded.slice(0, 20),
     opportunities: x.opportunities, hypotheses: x.hypotheses, questions: x.questions.slice(0, 8), primaryQuestion: x.primaryQuestion?.text ?? null, strategies: x.strategies.filter((s) => s.eligible).slice(0, 6), strategiesExcluded: x.strategies.filter((s) => !s.eligible).map((s) => ({ strategy: s.strategy, reason: s.excludedReason })),
-    objectives: x.objectives, exploratory: x.exploratory, history: x.history,
+    objectives: x.objectives, exploratory: x.exploratory, history: x.history, rules: { mandatory: x.rules.mandatoryQuotes, avoid: x.rules.avoid, maxWords: (await getOutreachSettings(c)).maxEmailWords },
     instructions: { mode: x.instructionMode, version: x.effective.published ? { number: x.effective.published.number, publishedAt: x.effective.published.publishedAt, contentHash: x.effective.published.contentHash } : null, status: res.status, blockingReasons: res.blockingReasons, included: res.included.map((d) => ({ id: d.block.id, title: d.block.title, scope: d.block.scope, classification: d.block.classification, origin: d.origin, rank: d.rank })), fieldCount: res.filledFields.length, unchecked: x.rules.unchecked, temporary: x.temporary?.text ?? null, avoidCount: x.rules.avoid.length, mandatoryCount: x.rules.mandatoryQuotes.length },
   };
 }

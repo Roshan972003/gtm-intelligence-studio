@@ -29,7 +29,7 @@ export type OutreachContext = {
   prospect: typeof prospects.$inferSelect; company: typeof companies.$inferSelect | null; sender: SenderRow | null; signature: { text: string; complete: boolean };
   effective: Effective; instructionText: string; instructionMode: "published" | "draft_testing" | "none"; rules: OutreachRules; businessText: string; objectives: string[]; exploratory: boolean;
   allow: AllowList; hypotheses: { ref: string; statement: string; findingRefs: string[]; id: string }[]; opportunities: { observation: string; refs: string[]; id: string }[];
-  questions: RankedQuestion[]; primaryQuestion: RankedQuestion | null; strategies: StrategyCandidate[]; history: { priorOutreachRecorded: boolean; draftCount: number; lastSentAt: Date | null };
+  questions: RankedQuestion[]; primaryQuestion: RankedQuestion | null; strategies: StrategyCandidate[]; history: { priorOutreachRecorded: boolean; draftCount: number; lastSentAt: Date | null; lastSubject: string | null };
   otherCompanyNames: string[]; suppressed: boolean; suppressionReasons: string[]; contextVersion: string; readiness: Readiness; temporary: { text: string; blockId: string } | null; scopes: Scope[];
 };
 
@@ -102,9 +102,9 @@ export async function buildContext(c: Ctx, i: ContextInput): Promise<OutreachCon
   const primaryQuestion = questions.find((q) => q.usable) ?? null;
 
   // ---- history ----
-  const sent = await c.db.select({ at: outreachEvents.occurredAt }).from(outreachEvents).where(and(eq(outreachEvents.workspaceId, c.ws), eq(outreachEvents.prospectId, prospect.id), eq(outreachEvents.type, "manually_sent"))).orderBy(desc(outreachEvents.occurredAt)).limit(1);
+  const sent = await c.db.select({ at: outreachEvents.occurredAt, subject: outreachEvents.subject }).from(outreachEvents).where(and(eq(outreachEvents.workspaceId, c.ws), eq(outreachEvents.prospectId, prospect.id), inArray(outreachEvents.type, ["manually_sent", "gmail_sent"]))).orderBy(desc(outreachEvents.occurredAt)).limit(1);
   const draftCount = (await c.db.select({ id: outreachDrafts.id }).from(outreachDrafts).where(and(eq(outreachDrafts.workspaceId, c.ws), eq(outreachDrafts.prospectId, prospect.id), isNull(outreachDrafts.archivedAt)))).length;
-  const history = { priorOutreachRecorded: sent.length > 0, draftCount, lastSentAt: sent[0]?.at ?? null };
+  const history = { priorOutreachRecorded: sent.length > 0, draftCount, lastSentAt: sent[0]?.at ?? null, lastSubject: sent[0]?.subject ?? null };
 
   const top = allow.items[0] ?? null; const individual = allow.items.some((e) => e.scope === "prospect");
   const sv = senderView(sender); const wantsInterview = /interview|pilot/i.test(objectives.join(" "));

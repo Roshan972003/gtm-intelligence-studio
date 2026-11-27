@@ -93,7 +93,8 @@ export async function generatePackage(c: Ctx, input: PackageInput, deps?: Partia
   const g = generatePrompts({ instructionsText: ctx.instructionText, input: gi, genericPhrases: settings.genericPhrases });
   const gen: AiResult<ReturnType<typeof GenerateOutputSchema.parse>> = await runStructured({ agent: "outreach.generate", ...g, schema: GenerateOutputSchema, maxOutputTokens: settings.maxOutputTokens, timeoutMs: settings.aiTimeoutMs, forceRefresh: input.forceRefresh, cacheSalt: cacheSaltFor(ctx, { strategy: chosen, assets, s: settings, purpose: "gen" }) }, provider, { store, signal });
   addUsage(counters, gen);
-  for (const x of gen.data.candidates) { x.body = plainDashes(x.body); if (x.subject) x.subject = plainDashes(x.subject); x.claims = x.claims.map((cl) => ({ ...cl, excerpt: plainDashes(cl.excerpt) })); }   // em/en dashes read as machine-written; claims keep matching the body
+  for (const x of gen.data.candidates) { x.body = plainDashes(x.body); if (x.subject) x.subject = plainDashes(x.subject); if (x.assetKey.startsWith("email_followup") && ctx.history.lastSubject) x.subject = ctx.history.lastSubject;   // a follow-up keeps the first email's subject (never Re:/Fwd:)
+   x.claims = x.claims.map((cl) => ({ ...cl, excerpt: plainDashes(cl.excerpt) })); }   // em/en dashes read as machine-written; claims keep matching the body
 
   // ---- deterministic validation of every candidate (AI output is untrusted) ----
   await deps?.onStage?.("evaluating");

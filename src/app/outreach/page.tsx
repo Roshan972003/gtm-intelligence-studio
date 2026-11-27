@@ -7,6 +7,7 @@ import { listProspects } from "@/server/services/prospects";
 import { parseProspectQuery } from "@/lib/crm/list-query";
 import { studioContext, listLibrary } from "@/server/outreach/queries";
 import { studioData } from "@/server/outreach/views";
+import { reviewQueue } from "@/server/outreach/queue";
 import { Studio } from "@/components/outreach/studio";
 import { DraftStatusBadge, SimBadge } from "@/components/outreach/bits";
 import { Badge, Card } from "@/components/ui/primitives";
@@ -24,8 +25,8 @@ export default async function OutreachPage({ searchParams }: { searchParams: SP 
     if (!/^[0-9a-f-]{36}$/i.test(prospectId)) notFound();
     let loaded: [Awaited<ReturnType<typeof studioContext>>, Awaited<ReturnType<typeof studioData>>];
     try { loaded = await Promise.all([studioContext(c, { prospectId }), studioData(c, prospectId, one(sp.draft) ?? null)]); } catch (e) { if (isDomainError(e)) notFound(); throw e; }
-    const [ctx, data] = loaded; const kinds = (one(sp.kinds) ?? "").split(",").filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k));
-    return <Studio initialKinds={kinds} ctx={ctx} drafts={data.drafts} selectedId={data.selectedId} extra={data.extra} senders={data.senders} limits={data.limits} job={data.job} research={data.research} />;
+    const [ctx, data] = loaded; const queue = await reviewQueue(c); const next = queue.find((x) => x.prospectId !== prospectId) ?? null; const kinds = (one(sp.kinds) ?? "").split(",").filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k));
+    return <Studio review={{ left: queue.length, next }} initialKinds={kinds} ctx={ctx} drafts={data.drafts} selectedId={data.selectedId} extra={data.extra} senders={data.senders} limits={data.limits} job={data.job} research={data.research} />;
   }
   const q = one(sp.q) ?? ""; const [list, recent] = await Promise.all([listProspects(c, parseProspectQuery({ q, pageSize: "12", sort: "updated", dir: "desc" })), listLibrary(c, { limit: 6 })]);
   return (

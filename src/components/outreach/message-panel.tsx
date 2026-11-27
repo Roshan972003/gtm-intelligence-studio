@@ -4,6 +4,7 @@ import { Loader2, Pencil, Send, Smartphone, Sparkles, ThumbsDown, ThumbsUp, Undo
 import { Badge, Button, Dialog, DialogContent, Field, Input, Textarea } from "@/components/ui/primitives";
 import { ErrorNote, useAction } from "@/components/crm/use-action";
 import { readability } from "@/lib/outreach/readability";
+import { scorecard, type ScoreRules } from "@/lib/outreach/scorecard";
 import { checkSendStatusAction, gmailSendInfoAction, sendGmailAction } from "@/app/actions/integrations";
 import { addVariationAction, aiEditAction, approveAction, archiveAction, copyAction, manualSentAction, rejectAction, saveEditAction, setPreferredAction, unarchiveAction } from "@/app/actions/outreach";
 import { EDIT_LABELS, type EditAction } from "@/lib/outreach/schemas";
@@ -121,8 +122,8 @@ const verdict = (d: DraftView) => {
   return { text: "Please review before approving", tone: "text-warning" };
 };
 
-export function MessagePanel({ drafts, highlight, selected, onSelect, limits, prospect, company, senderLabel, inspected, onInspect, onCompare, comparing }: {
-  drafts: DraftView[]; highlight?: string | null; selected: DraftView | null; onSelect: (id: string) => void; limits: Limits; prospect: { id: string; name: string }; company: string | null; senderLabel: string; inspected: number | null; onInspect: (i: number | null) => void; onCompare: () => void; comparing: boolean;
+export function MessagePanel({ rules, drafts, highlight, selected, onSelect, limits, prospect, company, senderLabel, inspected, onInspect, onCompare, comparing }: {
+  rules: ScoreRules; drafts: DraftView[]; highlight?: string | null; selected: DraftView | null; onSelect: (id: string) => void; limits: Limits; prospect: { id: string; name: string }; company: string | null; senderLabel: string; inspected: number | null; onInspect: (i: number | null) => void; onCompare: () => void; comparing: boolean;
 }) {
   const act = useAction(); const live = drafts.filter((d) => d.status !== "archived");
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(selected ? tabOf(selected) : "email"); const [alts, setAlts] = useState(false);
@@ -141,7 +142,7 @@ export function MessagePanel({ drafts, highlight, selected, onSelect, limits, pr
       <ErrorNote error={act.error} />{msg && <p role="status" className="rounded-md bg-subtle px-3 py-2 text-[13px]">{msg}</p>}
       {!list.length && <p className="rounded-lg border border-dashed border-border-strong p-8 text-center text-[13px] text-muted">{tab === "followup" ? "No follow-ups yet. Choose “Follow-up” under Options to draft one (it is conditional on a first message actually being sent)." : `No ${tab === "email" ? "email" : "LinkedIn"} draft yet. Use Options to generate one.`}</p>}
       {list.length > 0 && !shown && <button className="text-[13px] underline" onClick={() => onSelect(list[0].id)}>Open the {tab} draft</button>}
-      {shown && !comparing && <Editor key={shown.id + shown.current.id} sender={senderLabel} d={shown} limits={limits} inspected={inspected} onInspect={onInspect} onDialog={setDlg} onMsg={setMsg} onCompare={onCompare} canCompare={list.length > 1} addVariation={tab === "email" ? () => void act.run(() => addVariationAction(prospect.id, { kind: "email" }), { onOk: (r) => setMsg(r.ok ? `Added another version (${r.aiCalls} AI call(s)).` : `Not added: ${r.reason}`) }) : null} />}
+      {shown && !comparing && <Editor key={shown.id + shown.current.id} rules={rules} sender={senderLabel} d={shown} limits={limits} inspected={inspected} onInspect={onInspect} onDialog={setDlg} onMsg={setMsg} onCompare={onCompare} canCompare={list.length > 1} addVariation={tab === "email" ? () => void act.run(() => addVariationAction(prospect.id, { kind: "email" }), { onOk: (r) => setMsg(r.ok ? `Added another version (${r.aiCalls} AI call(s)).` : `Not added: ${r.reason}`) }) : null} />}
       {list.length > 1 && (
         <div className="space-y-2"><button className="cursor-pointer text-[13px] text-muted hover:text-foreground" aria-expanded={alts} onClick={() => setAlts((a) => !a)}>{alts ? "Hide" : "Show"} {others.length} other version{others.length === 1 ? "" : "s"}</button>
           {alts && <div className="flex flex-wrap gap-1.5" role="listbox" aria-label="Variations">{list.map((d) => (
@@ -156,13 +157,13 @@ export function MessagePanel({ drafts, highlight, selected, onSelect, limits, pr
   );
 }
 
-function Editor({ sender: senderName, d, limits, inspected, onInspect, onDialog, onMsg, onCompare, canCompare, addVariation }: { sender: string; d: DraftView; limits: Limits; inspected: number | null; onInspect: (i: number | null) => void; onDialog: (x: "approve" | "sent" | "gmail") => void; onMsg: (m: string | null) => void; onCompare: () => void; canCompare: boolean; addVariation: (() => void) | null }) {
+function Editor({ rules, sender: senderName, d, limits, inspected, onInspect, onDialog, onMsg, onCompare, canCompare, addVariation }: { rules: ScoreRules; sender: string; d: DraftView; limits: Limits; inspected: number | null; onInspect: (i: number | null) => void; onDialog: (x: "approve" | "sent" | "gmail") => void; onMsg: (m: string | null) => void; onCompare: () => void; canCompare: boolean; addVariation: (() => void) | null }) {
   const v = d.current; const act = useAction(); const [mode, setMode] = useState<"preview" | "edit">("preview"); const [subject, setSubject] = useState(v.subject ?? ""); const [body, setBody] = useState(v.body);
   const [phone, setPhone] = useState(false); const [ask, setAsk] = useState(""); const [rejecting, setRejecting] = useState(false); const [reason, setReason] = useState(""); const ta = useRef<HTMLTextAreaElement>(null);
   const dirty = subject !== (v.subject ?? "") || body !== v.body; const ev = v.evaluation; const isLi = d.channel === "linkedin"; const limit = d.kind === "linkedin_connection" ? limits.linkedinConnectionChars : limits.linkedinMessageChars;
   const words = body.trim() ? body.trim().split(/\s+/).length : 0; const over = isLi && body.length > limit; const mappings = ev?.mappings ?? []; const ap = d.approval; const archived = d.status === "archived"; const vd = verdict(d);
   const edit = (action: EditAction, text?: string) => { const el = ta.current; const sel = el && el.selectionStart !== el.selectionEnd ? body.slice(el.selectionStart, el.selectionEnd) : null; void act.run(() => aiEditAction(d.id, { action, customInstruction: text ?? null, selection: action === "rewrite_selection" ? sel : null }), { onOk: (r) => { onMsg(`Updated – ${r.changes.join("; ") || "edited"}${r.blocking ? ". It now fails a safety check and can't be approved." : ""} Your previous version is kept in Details → Versions.`); setAsk(""); setMode("preview"); } }); };
-  const rd = useMemo(() => readability(body), [body]);
+  const rd = useMemo(() => readability(body), [body]); const card = useMemo(() => scorecard({ kind: d.kind, subject, body, rules }), [d.kind, subject, body, rules]); const passed = card.filter((x) => x.ok).length;
   useEffect(() => {   // E opens the approval dialog and ⌘↵ opens the send dialog; both still need their explicit confirmations
     const ap1 = () => { if (!archived && !dirty && d.approval.state !== "approved") onDialog("approve"); }; const sd = () => { if (d.channel === "email" && !dirty && d.approval.state === "approved") onDialog("gmail"); };
     window.addEventListener("gtm:approve", ap1); window.addEventListener("gtm:send", sd); return () => { window.removeEventListener("gtm:approve", ap1); window.removeEventListener("gtm:send", sd); };
@@ -186,6 +187,8 @@ function Editor({ sender: senderName, d, limits, inspected, onInspect, onDialog,
           <div className="flex gap-2"><Button variant="primary" size="sm" disabled={!dirty || act.pending} onClick={() => void act.run(() => saveEditAction(d.id, { subject: d.channel === "email" ? subject : null, body }), { onOk: (r) => { onMsg(`Saved${r.blocking ? ", but it now fails a safety check" : ""}. Any earlier approval was cancelled.`); setMode("preview"); } })}>{act.pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Save changes</Button><Button size="sm" onClick={() => { setSubject(v.subject ?? ""); setBody(v.body); setMode("preview"); }}><Undo2 className="h-3.5 w-3.5" />Cancel</Button></div>
         </div>
       )}
+      {d.channel === "email" && card.length > 0 && <details className="glass-card rounded-2xl px-4 py-3 text-[13px]" open={passed < card.length} data-testid="scorecard"><summary className="flex cursor-pointer select-none items-center gap-2 font-medium"><span className={cn("grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs", passed === card.length ? "bg-success-soft text-success" : "bg-warning-soft text-warning")} data-metric>{passed}/{card.length}</span>Project checklist{passed === card.length ? " – all requirements met" : ""}</summary>
+        <ul className="mt-2 grid gap-1 sm:grid-cols-2">{card.map((x) => <li key={x.id} className="flex items-start gap-2"><span className={cn("mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full text-[10px]", x.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger")} aria-hidden>{x.ok ? "✓" : "✕"}</span><span className={x.ok ? "text-muted" : ""}>{x.label}{x.hint && <span className="text-xs text-muted"> · {x.hint}</span>}</span></li>)}</ul></details>}
       {phone && d.channel === "email" && <PhonePreview subject={subject} body={body} sender={senderName} />}
       <ErrorNote error={act.error} />
       <div className="flex flex-wrap items-center gap-2">
