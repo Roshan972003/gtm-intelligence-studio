@@ -1,3 +1,4 @@
+import { background } from "../background";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { generationJobItems, generationJobs, prospects } from "@/db/schema";
 import type { Ctx } from "../db/context";
@@ -129,5 +130,5 @@ export async function recoverStaleGeneration(c: Ctx, olderThanMs = 10 * 60_000):
 
 /** Local/in-process execution. Production durability is NOT claimed: a serverless worker for generation jobs is not implemented or tested in Phase 4. */
 export function startGenerationInProcess(c: Ctx, jobId: string, depsFactory: (c: Ctx) => Promise<JobDeps> = defaultGenerationDeps): void {
-  void (async () => { try { await runGenerationJob(c, jobId, await depsFactory(c)); } catch (e) { console.error("[generation]", e instanceof Error ? e.message.slice(0, 200) : "error"); await c.db.update(generationJobs).set({ status: "failed", stage: "done", finishedAt: new Date(), updatedAt: new Date() }).where(own(c, jobId)).catch(() => undefined); } })();
+  background(async () => { try { await runGenerationJob(c, jobId, await depsFactory(c)); } catch (e) { console.error("[generation]", e instanceof Error ? e.message.slice(0, 200) : "error"); await c.db.update(generationJobs).set({ status: "failed", stage: "done", finishedAt: new Date(), updatedAt: new Date() }).where(own(c, jobId)).catch(() => undefined); } });
 }

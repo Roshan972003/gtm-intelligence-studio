@@ -8,6 +8,7 @@ import { addFact } from "../services/provenance";
 import { resolveEffective } from "../services/entity-instructions";
 import { getResearchSettings, type ResearchSettings } from "./settings";
 import { companyRow, storeFetched, type SourceRow } from "./sources";
+import { background } from "../background";
 import { getFetcher, type FetchResult } from "./safe-fetch";
 import { dbAiStore, getAiProvider, getProviderChoice } from "../ai/provider";
 import { AiError, type AiProvider } from "@/lib/ai/provider";
@@ -412,6 +413,6 @@ export async function runNextQueued(c: Ctx, deps: (c: Ctx) => Promise<JobDeps>, 
 }
 /** Local executor: fire-and-forget inside the long-lived Node server (dev / `next start`). On serverless hosts use the worker route instead. */
 export function startJobInProcess(c: Ctx, jobId: string, depsFactory: (c: Ctx) => Promise<JobDeps> = defaultJobDeps): void {
-  void (async () => { try { await runJob(c, jobId, await depsFactory(c)); } catch (e) { try { await addError(c, jobId, "start", "internal", e instanceof Error ? e.message : "start failed"); await finish(c, jobId, "failed", { note: e instanceof Error ? e.message : "failed to start" }); } catch { /* ignore */ } } })();
+  background(async () => { try { await runJob(c, jobId, await depsFactory(c)); } catch (e) { try { await addError(c, jobId, "start", "internal", e instanceof Error ? e.message : "start failed"); await finish(c, jobId, "failed", { note: e instanceof Error ? e.message : "failed to start" }); } catch { /* ignore */ } } });
 }
 export { normalizeCompanyName, wantedForMode, categorizeUrl };

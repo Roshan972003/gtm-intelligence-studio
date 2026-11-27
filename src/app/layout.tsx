@@ -9,6 +9,8 @@ import { QuickAddProvider } from "@/components/crm/quick-add";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });   // closest match to SF Pro on devices that do not ship it
 
+export const maxDuration = 300;   // seconds: research + drafting continue after the response via after() on serverless hosts
+
 export const metadata: Metadata = { title: { default: brand.name, template: `%s · ${brand.shortName}` }, description: brand.tagline };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { background } from "../background";
 import { generationJobItems, researchJobs } from "@/db/schema";
 import type { Ctx } from "../db/context";
 import { DomainError } from "../services/errors";
@@ -45,7 +46,7 @@ export async function startQuickOutreach(c: Ctx, raw: unknown, o: { background?:
   catch (e) { if (e instanceof DomainError && e.code === "duplicate" && e.extra.existingId) researchJobId = e.extra.existingId; else if (!(e instanceof DomainError && e.code === "conflict")) throw e; }
   const kinds: AssetKind[] = p.linkedinCanonical ? ["email", "linkedin_dm"] : ["email"];
   const config = { kinds, temporaryInstructions: i.temporaryInstructions ?? null };
-  if (o.background !== false) void (async () => {
+  if (o.background !== false) background(async () => {
     try {
       if (researchJobId && !researchCached) { const [j] = await c.db.select({ s: researchJobs.status }).from(researchJobs).where(eq(researchJobs.id, researchJobId)); if (j && (ACTIVE_STATUSES as readonly string[]).includes(j.s)) await runJob(c, researchJobId, await defaultJobDeps(c)); }
       const active = await c.db.select({ id: generationJobItems.id }).from(generationJobItems).where(and(eq(generationJobItems.workspaceId, c.ws), eq(generationJobItems.prospectId, prospectId), inArray(generationJobItems.status, [...ITEM_ACTIVE])));
@@ -53,6 +54,6 @@ export async function startQuickOutreach(c: Ctx, raw: unknown, o: { background?:
       const job = await createGenerationJob(c, { prospectIds: [prospectId], config, kind: "package" });
       if (job.status === "queued") await runGenerationJob(c, job.id, await defaultGenerationDeps(c));
     } catch (e) { console.error("[quick-outreach]", e instanceof Error ? e.message.slice(0, 200) : "error"); }
-  })();
+  });
   return { status: "started", prospectId, existing, researchJobId, researchCached };
 }
