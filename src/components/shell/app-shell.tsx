@@ -81,7 +81,7 @@ export function AppShell({ brandName, dryRun, children }: { brandName: string; d
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="glass sticky top-3 z-20 mx-3 mt-3 flex h-14 items-center gap-2 rounded-full border border-border px-3 shadow-[var(--shadow-card)] sm:px-5 lg:ml-0">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu className="h-4 w-4" /></Button>
-          <h1 className="truncate text-[15px] font-semibold tracking-tight">{current?.label ?? "Not found"}</h1>
+          <h1 className="truncate text-[15px] font-semibold tracking-tight">{current?.label ?? (pathname.startsWith("/demo") ? "Demo" : "Not found")}</h1>
           <div className="ml-auto flex items-center gap-2">
             <Button variant="primary" size="sm" onClick={quickAdd.open} aria-label="Quick add prospect"><Plus className="h-3.5 w-3.5" /><span className="hidden sm:inline">Add contact</span></Button>
             <Badge tone={dryRun ? "success" : "warning"} title={dryRun ? "Send checks run but nothing is delivered" : "Real sending is ON: Gmail sends are delivered"}><ShieldCheck className="h-3 w-3" />{dryRun ? "DRY_RUN on" : "DRY_RUN off"}</Badge>

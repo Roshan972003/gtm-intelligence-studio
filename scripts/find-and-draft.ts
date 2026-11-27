@@ -59,7 +59,7 @@ const log = (o: object) => console.log(JSON.stringify(o));
     if (done >= WANT || hunter >= MAX_HUNTER) break;
     try {
       const g = await gate(c, cand); log({ gate: cand.domain, ...g });
-      if (!g.isFirmOwnSite || !g.usBased || !["accounting", "tax", "legal", "compliance"].includes(g.industry) || g.sizeBand === "over2500" || g.sizeBand === "under50") { log({ skip: cand.domain, reason: `screened out: ${g.reason}` }); continue; }
+      if (!g.isFirmOwnSite || !g.usBased || !["accounting", "tax", "legal", "compliance"].includes(g.industry)) { log({ skip: cand.domain, reason: `screened out: ${g.reason}` }); continue; }
       const people = await searchContacts(c, { domain: cand.domain, seniority: "executive", limit: 10 }); hunter += people.creditsUsed;
       const best = people.people.filter((p) => p.firstName && p.lastName && p.verification !== "invalid" && p.status === "new").sort((a, b) => rank(a) - rank(b) || (b.confidence ?? 0) - (a.confidence ?? 0))[0];
       if (!best || rank(best) > 10) { log({ skip: cand.domain, reason: "no named senior contact found" }); continue; }

@@ -250,7 +250,7 @@ async function pipeline(c: Ctx, jobId: string, deps: JobDeps, signal: AbortSigna
       const gkey = `ground:${co.id}:${Math.floor(Date.now() / (7 * 86400000))}:${deps.provider.id}`; const [hit] = await c.db.select().from(apiCache).where(and(eq(apiCache.key, gkey), eq(apiCache.workspaceId, c.ws)));
       let urls = (hit?.value as { url: string }[] | undefined)?.map((x) => x.url);
       if (!urls) {
-        const g = await deps.provider.ground({ query: `Find recent, authoritative public web pages (company blog, product pages, press, interviews) about the company "${co.name}"${co.domain ? ` (${co.domain})` : ""}${pr ? ` and its marketing team` : ""}. Only list pages that exist.`, model: (await getProviderChoice(c)).model ?? deps.provider.defaultModel, timeoutMs: settings.aiTimeoutMs, signal });
+        const g = await deps.provider.ground({ query: `Find public web pages from the last 12 months about the firm "${co.name}"${co.domain ? ` (${co.domain})` : ""}: news and press (acquisitions, mergers, new offices, leadership changes, awards, rankings, new service lines), and articles, talks or interviews by or about ${pr?.displayName ? `"${pr.displayName}"` : "its leaders"}. Prefer the firm's own news pages and reputable trade press. Only list pages that exist.`, model: (await getProviderChoice(c)).model ?? deps.provider.defaultModel, timeoutMs: settings.aiTimeoutMs, signal });
         urls = g.urls.map((x) => x.url).slice(0, 6); await bump(c, jobId, { aiCalls: 1, inputTokens: g.inputTokens, outputTokens: g.outputTokens });
         await c.db.insert(apiCache).values({ key: gkey, workspaceId: c.ws, value: urls.map((u) => ({ url: u })), expiresAt: new Date(Date.now() + 7 * 86400000) }).onConflictDoNothing();
       }
