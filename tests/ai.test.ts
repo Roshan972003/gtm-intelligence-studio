@@ -23,6 +23,13 @@ describe("AI runner", () => {
     expect(n).toBe(5);
     await runStructured({ ...req("same"), forceRefresh: true }, p, { store }); expect(n).toBe(6);
   });
+  it("sends the structure (not the size limits) to the provider and accepts a bare array for a single-array schema", async () => {
+    const claims = z.object({ claims: z.array(z.object({ text: z.string().max(5) })).max(3) }); let sent: unknown;
+    const p = prov(async (r) => { sent = r.jsonSchema; return { text: '[{"text":"a"}]', inputTokens: 1, outputTokens: 1 }; });
+    const r = await runStructured({ ...req("arr"), schema: claims }, p); expect(r.data.claims).toHaveLength(1);
+    expect(JSON.stringify(sent)).toContain('"claims"'); expect(JSON.stringify(sent)).not.toMatch(/maxLength|maxItems/);
+    await expect(runStructured({ ...req("arr2"), schema: claims }, prov(ok('[{"text":"far too long"}]')))).rejects.toThrow();   // still validated by zod
+  });
   it("ignores a cached value that no longer matches the schema", async () => {
     const store = memoryStore(); let n = 0; const p = prov(async () => { n++; return { text: '{"label":"x","influencedBy":[]}', inputTokens: 1, outputTokens: 1 }; });
     const first = await runStructured(req("s"), p, { store }); store.cache.set(first.cacheKey, { wrong: true });

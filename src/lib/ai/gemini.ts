@@ -42,7 +42,7 @@ export class GeminiProvider implements AiProvider {
     const body = {
       systemInstruction: { parts: [{ text: r.system }] },
       contents: [{ role: "user", parts: [{ text: r.user }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: this.cfg.temperature ?? 0.2, ...(r.maxOutputTokens ? { maxOutputTokens: r.maxOutputTokens } : {}) },
+      generationConfig: { responseMimeType: "application/json", temperature: this.cfg.temperature ?? 0.2, ...(r.maxOutputTokens ? { maxOutputTokens: r.maxOutputTokens } : {}), ...(r.jsonSchema ? { responseJsonSchema: r.jsonSchema } : {}), ...(/^gemini-3/.test(r.model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },   // Gemini 3 thinking tokens otherwise consume the output budget
     };
     const res = await this.call(`${this.base}/models/${encodeURIComponent(r.model)}:generateContent`, { method: "POST", body: JSON.stringify(body) }, r.timeoutMs, r.signal);
     const text = await res.text();

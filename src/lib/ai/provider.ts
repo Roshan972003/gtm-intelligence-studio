@@ -36,7 +36,7 @@ export interface AiProvider {
   /** true for providers that fabricate deterministic output – everything derived from them must be labelled simulated */
   readonly simulated: boolean;
   /** raw text completion; the runner adds JSON parsing, validation, retries, caching and logging */
-  complete(req: { system: string; user: string; model: string; timeoutMs: number; json: true; agent?: string; maxOutputTokens?: number; signal?: AbortSignal }): Promise<{ text: string; inputTokens: number; outputTokens: number }>;
+  complete(req: { system: string; user: string; model: string; timeoutMs: number; json: true; agent?: string; maxOutputTokens?: number; jsonSchema?: object; signal?: AbortSignal }): Promise<{ text: string; inputTokens: number; outputTokens: number }>;
   /** per-million-token USD prices if configured, else null (cost then reported as unknown, never guessed) */
   pricing?(model: string): { in: number; out: number } | null;
 }

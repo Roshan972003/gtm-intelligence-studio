@@ -19,6 +19,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const DEFAULT_CACHE_TTL_MS = 30 * 24 * 3600 * 1000;
 
 /** Stable cache key: provider + model + prompt version + exact system/user text + caller salt. A changed prompt version, model or evidence input is a different key. */
+/** JSON Schema for providers that can constrain output to it (Gemini); undefined if the schema cannot be expressed. */
+const LIMITS = new Set(["maxLength", "minLength", "maxItems", "minItems", "maximum", "minimum", "exclusiveMaximum", "exclusiveMinimum", "pattern", "format", "multipleOf"]);
+/** Gemini rejects heavily-constrained schemas; keep structure (types, enums, required) and let zod enforce the limits after parsing. */
+const strip = (v: unknown): unknown => Array.isArray(v) ? v.map(strip) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => !LIMITS.has(k)).map(([k, x]) => [k, strip(x)])) : v;
+function schemaOf(schema: unknown): object | undefined { try { const j = z.toJSONSchema(schema as z.ZodType, { target: "draft-7", io: "input" }) as Record<string, unknown>; delete j.$schema; return strip(j) as object; } catch { return undefined; } }
+
 export function cacheKeyFor(provider: string, model: string, req: { promptVersion: string; system: string; user: string; cacheSalt?: string; maxOutputTokens?: number }) {
   return fingerprint([provider, model, req.promptVersion, req.system, req.user, req.cacheSalt ?? "", String(req.maxOutputTokens ?? "")].join("\u0000")) + fingerprint(req.user + req.system);
 }
@@ -43,12 +49,17 @@ export async function runStructured<T extends z.ZodType>(req: AiRequest<T>, prov
     const t0 = Date.now();
     try {
       const raw = await Promise.race([
-        provider.complete({ system: req.system, user: req.user, model, timeoutMs, json: true, agent: req.agent, maxOutputTokens: req.maxOutputTokens, signal: o.signal }),
+        provider.complete({ system: req.system, user: req.user, model, timeoutMs, json: true, agent: req.agent, maxOutputTokens: req.maxOutputTokens, jsonSchema: schemaOf(req.schema), signal: o.signal }),
         new Promise<never>((_, rej) => setTimeout(() => rej(new AiError("timeout", `Timed out after ${timeoutMs}ms`, true)), timeoutMs + 1000)),
       ]);
       let json: unknown;
       try { json = JSON.parse(raw.text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { throw new AiError("invalid_output", "Provider did not return JSON", true); }
-      const parsed = req.schema.safeParse(json);
+      let parsed = req.schema.safeParse(json);
+      if (!parsed.success && Array.isArray(json)) {   // some models return the bare array / a one-element array instead of the object; accept only unambiguous shapes
+        const keys = Object.keys((req.schema as unknown as { shape?: object }).shape ?? {});
+        const alt = keys.length === 1 ? req.schema.safeParse({ [keys[0]]: json }) : json.length === 1 ? req.schema.safeParse(json[0]) : parsed;
+        if (alt.success) parsed = alt;
+      }
       if (!parsed.success) throw new AiError("invalid_output", `Output failed schema validation: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`, true);
       const p = provider.pricing?.(model) ?? null;
       const usage: AiUsage = { inputTokens: raw.inputTokens, outputTokens: raw.outputTokens, costUsd: p ? (raw.inputTokens * p.in + raw.outputTokens * p.out) / 1e6 : provider.simulated ? 0 : null, latencyMs: Date.now() - t0 };
