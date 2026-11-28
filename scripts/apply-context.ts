@@ -62,7 +62,7 @@ const BLOCKS = [
     const p = publish(r.state, "Student research outreach context"); if ("error" in p) throw new Error(p.error); return { state: p.state, result: p.version };
   });
   const existing = (await listSenders(c)).find((x) => x.label === "Student researchers");
-  await saveSender(c, { label: "Student researchers", name: names, email: replyTo, designation: null, organisation: program, affiliation: null, intro: `We're ${first.join(" and ")}, students at ${program}, researching how professional-services firms run client outreach.`, approvedClaims: [`We're ${first.join(" and ")}, students at ${program}`, "We're students doing a research project", "We're researching how professional-services firms run client outreach"], isDefault: true }, existing?.id);
+  await saveSender(c, { label: "Student researchers", name: names, email: replyTo, designation: null, organisation: program, contactDetails: "Bengaluru, India", affiliation: null, intro: `We're ${first.join(" and ")}, students at ${program}, researching how professional-services firms run client outreach.`, approvedClaims: [`We're ${first.join(" and ")}, students at ${program}`, "We're students doing a research project", "We're researching how professional-services firms run client outreach"], isDefault: true }, existing?.id);
   await saveOutreachSettings(c, { maxEmailWords: 110, minEmailWords: 40, maxSendsPerContact: 2, minDaysBetweenSends: 2, batchLimit: 10, variations: 4, qualityThreshold: 95, maxRefineRounds: 2, maxAiCallsPerPackage: 6 });
   console.log(`Applied: instructions published, sender "${names}" (${program}, reply-to ${replyTo}), limits: under 120 words, max 2 emails per person, 2+ days apart.`);
   process.exit(0);
