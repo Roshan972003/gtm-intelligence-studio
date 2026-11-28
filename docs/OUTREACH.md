@@ -11,3 +11,5 @@ Entry points: `/outreach` (Studio), `/outreach/library`, `/outreach/bulk`, Prosp
 **Provider modes:** mock = everything SIMULATED (templated; says nothing about real writing quality; excluded from stats). Live Gemini = same pipeline; simulated research is excluded from real drafts.
 
 **Known limitations:** lexical alignment is a heuristic; AI-reported “unsupported claims” are treated as hard failures (conservative); generation jobs are in-process (no tested production worker); no reply capture; the score is an internal heuristic, not a predictor.
+
+**Update 2026-11-28:** default pipeline is 4 candidates + critic + 1 refinement round (threshold 95); the recommended draft per person is kept for review. Role-fit and subject rules live in `src/lib/outreach/prompts.ts` (prompt version @10). Emails never ask for a call; when evidence holds no specific fact the email opens with a plain, honest line instead of a hook.

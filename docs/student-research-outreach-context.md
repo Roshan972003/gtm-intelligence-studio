@@ -1,5 +1,8 @@
 <!-- Source: student-research-outreach-context.pdf (kept alongside). Text extracted verbatim; layout simplified. This is the project's background: who we are, who we write to, what we want to learn, and how to sound. -->
 
+> **Updated 2026-11-28 (supersedes anything below that conflicts):** emails are email-only. We never ask for a call or meeting (no "15-minute call"); the only ask is a short written reply. We no longer write "I'm not selling anything". The signature is "Roshan & Divyatej / Mesa School of Business / Bengaluru, India". Contact policy: max 2 emails per person, at least 2 days apart; the follow-up is drafted by us after 2 days with no reply and approved by a person before it is sent.
+
+
 Context file: student research outreach to US
 professional-services firms
 Use this file as the background for every email the tool drafts. It tells the writer (a person or Gemini) who we

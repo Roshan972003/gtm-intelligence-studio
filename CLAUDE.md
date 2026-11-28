@@ -3,6 +3,7 @@ Customer-discovery platform (not a cold-email blaster). Spec `docs/SPEC.md` · R
 **Next.js 16 has breaking changes – read `node_modules/next/dist/docs/` before using unfamiliar APIs.**
 
 ## Status
+Also live: Home review queue + follow-ups due, `/demo`, project chatbot, research report, scheduled reply import (`/api/cron/replies`, GitHub Actions every 10 min, `CRON_SECRET`), `scripts/find-and-draft.ts` / `redraft.ts` / `apply-context.ts`. Production `DRY_RUN=false`; sends still need per-email confirmation.
 Phases 1–4 complete. Live: Overview, Prospects, Companies, Campaigns, Import, Duplicates, Research Studio (+ sources), Master Instructions, Settings. Outreach Studio is live (Phase 4). Next: Phase 5 (experiments) / Phase 6 (reply capture). Conversations, Discovery, Analytics, Chat, Experiments are placeholders.
 
 ## Architecture (see ADRs)
@@ -18,7 +19,7 @@ Phases 1–4 complete. Live: Overview, Prospects, Companies, Campaigns, Import, 
 - Tests use fixture sites (`tests/fixtures/sites`, `GTM_RESEARCH_FIXTURES`) + mock/scripted providers – no network, no keys.
 
 ## Project context (read this first)
-- We are two students (Roshan & Divyatej) doing research outreach to US accounting, tax, legal and compliance firms. Not selling anything. Full brief: `docs/student-research-outreach-context.md`. Apply it to a workspace with `scripts/apply-context.ts` (needs SENDER_PROGRAM and REPLY_TO). Every email must greet warmly, say we are students, ask about pain points and what they use today (or whether they use anything), and end with "it will be really helpful to understand your answer". Contact policy: max 2 emails per person, 5+ days apart (enforced in `sendViaGmail`).
+- We are two students (Roshan & Divyatej) doing research outreach to US accounting, tax, legal and compliance firms. Email only (no call asks), no "I'm not selling anything" line. Full brief: `docs/student-research-outreach-context.md`. Apply it to a workspace with `scripts/apply-context.ts` (needs SENDER_PROGRAM and REPLY_TO). Every email must greet warmly, say we are students, ask about pain points and what they use today (or whether they use anything), and end with "it will be really helpful to understand your answer". Contact policy: max 2 emails per person, 2+ days apart (enforced in `sendViaGmail`).
 
 ## Outreach (ADR-0011, docs/OUTREACH.md)
 - Generate ONLY via `generatePackage` / generation jobs. The model sees only the evidence allow-list from `buildContext`, never the recipient's email. AI output is untrusted: `analyseDraft` / `evaluateText` decide, and hard failures cannot be overridden.

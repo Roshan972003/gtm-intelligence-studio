@@ -16,6 +16,8 @@ Settings → AI → "Use Google Search grounding". One extra call per fresh rese
 - Send order: you confirm the exact text (hash) → approval re-validated (content, recipient, evidence) → suppression/archive → DRY_RUN → duplicate/uncertain guard → `pending` row (unique index) → Gmail. A timeout/5xx leaves the attempt `uncertain`; the next attempt (or "Check send status") asks Gmail for the message by `Message-ID` before anything is re-sent.
 - Inbox → "Sync replies from Gmail": imports only replies from the recipient in threads we sent (de-duplicated by Gmail message id; auto-replies/bounces skipped) as normal replies, so analysis, insights and chat work unchanged. Opt-out phrases in the new text suppress the contact. The app never sends AI-written replies.
 
+- Scheduled reply import: `GET /api/cron/replies` (bearer `CRON_SECRET`; excluded from the basic-auth proxy) calls `syncReplies` every 10 minutes via `.github/workflows/sync-replies.yml`. Read-only; opt-outs still suppress. The 10-minute cadence relies on GitHub's scheduler, which can run late.
+
 Limitations: not tested against live Apollo/Gmail (mocked contracts); Gmail search indexing can lag a few seconds, so "not found" on reconcile is best-effort; sync is manual and fetches up to the 100 most recent sent threads.
 
 ## Tracking & analytics (docs: Insights page)

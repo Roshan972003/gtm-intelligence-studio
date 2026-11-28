@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 – Better drafting, review queue, demo, chatbot, scheduled replies (2026-11-28)
+### Added
+- Home: "Drafts to review" (best draft per person) and "Follow-ups due" cards, "Review next" in the Outreach Studio, reply playbook hints in conversation replies (declines get a fixed, polite reply), CRM landscape and scorecard in Insights, printable research report (`/discovery/report`, CSV export).
+- Demo mode (`/demo`, sample data only) and a project chatbot (`askProject`) that answers questions about the whole project from a knowledge digest plus live funnel counts.
+- `scripts/find-and-draft.ts` (find firms via search + Hunter, draft one email each), `scripts/redraft.ts` (re-research with grounded recent-news discovery and regenerate), `scripts/apply-context.ts` (publishes the student-research instructions, sender and limits).
+- Scheduled reply import: `GET /api/cron/replies` (bearer `CRON_SECRET`, outside the basic-auth proxy) run every 10 minutes by `.github/workflows/sync-replies.yml`. Read-only; it never sends.
+### Changed
+- Drafting: hook-first emails, role-fit questions, specific 3-7 word subjects, honest plain opener when the evidence holds no specific fact, 4 candidates + critic + 1 refine round, threshold 95, recommended draft kept for review. Prompt versions bumped to `@10`.
+- Email only: no call or meeting asks (banned words: call, phone, Zoom, meeting, 15 minutes). The sentence "I'm not selling anything" is removed. Signature adds "Bengaluru, India".
+- Contact policy: max 2 emails per person, now at least 2 days apart (was 5). A follow-up is drafted on demand from Home once due; it is never sent automatically.
+- Finder no longer filters by firm size; DB pool tolerates dropped Neon connections; scripts survive network errors.
+- Production `DRY_RUN=false` (explicit request); every send still needs per-email confirmation of the exact content hash.
+### Known limits
+- Hunter free plan quota limits discovery (22 firms drafted, not 100). Apollo API is not available on the trial plan. Some firms have thin public evidence, so their drafts use a plain opener.
+
 ## 0.7.1 – Hunter + Serper sourcing (2026-11-27)
 - Find companies via Serper web search; find contacts via Hunter domain search (credit-aware, cached, suppression-safe); Apollo seniority mapped to the CRM scale; Apollo optional.
 
