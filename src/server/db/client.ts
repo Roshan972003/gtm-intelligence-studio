@@ -41,7 +41,8 @@ async function createPostgresDb(url: string): Promise<Db> {
   const { drizzle } = await import("drizzle-orm/neon-serverless");
   if (typeof WebSocket !== "undefined") neonConfig.webSocketConstructor = WebSocket as never;
   // Transactions require the pooled WebSocket driver (neon-http cannot do interactive transactions).
-  return drizzle(new Pool({ connectionString: url }), { schema }) as unknown as Db;
+  const pool = new Pool({ connectionString: url }); pool.on("error", () => undefined); // an idle connection dropped by Neon must not crash or poison the process
+  return drizzle(pool, { schema }) as unknown as Db;
 }
 
 type G = typeof globalThis & { __gtmDb?: Promise<Db> };

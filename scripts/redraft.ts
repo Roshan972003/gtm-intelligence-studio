@@ -11,6 +11,8 @@ import { saveResearchSettings } from "@/server/research/settings";
 import { createGenerationJob, defaultGenerationDeps, runGenerationJob } from "@/server/outreach/jobs";
 import { archiveDraft } from "@/server/outreach/drafts";
 
+process.on("uncaughtException", (e) => console.log(JSON.stringify({ netError: String(e?.message ?? e).slice(0, 120) })));
+process.on("unhandledRejection", (e) => console.log(JSON.stringify({ netError: String((e as Error)?.message ?? e).slice(0, 120) })));
 (async () => {
   const db = await getDb(); const c = { db, ws: await ensureWorkspace(db), actor: "redraft" };
   await saveResearchSettings(c, { groundedDiscovery: true });

@@ -21,7 +21,7 @@ import { updateCompany } from "@/server/services/companies";
 const WANT = Number(process.env.WANT ?? 10); const MAX_HUNTER = Number(process.env.MAX_HUNTER ?? 14);
 const QUERIES = (process.env.QUERIES ?? "regional accounting and tax advisory firm multiple offices United States|mid-sized CPA firm offices in several states tax audit advisory|CPA firm offices in Ohio Texas Illinois Georgia tax audit advisory|accounting firm private equity backed acquisitions multiple offices US|CPA and advisory firm with offices in Pennsylvania New York New Jersey|CPA firm Florida Georgia Carolinas offices tax audit|certified public accountants firm Midwest offices tax advisory Minnesota Wisconsin Michigan|CPA firm California Washington Oregon Arizona offices tax advisory").split("|");
 /** Not our ICP (largest national firms, directories, associations, software vendors, media). */
-const SKIP = /(builtin|vantagepoint|clutch|goodfirms|upcity|designrush|sortlist|expertise\.com|topaccounting|accountingfirms|cpatrendlines|ratings|reviews|yelp|facebook|linkedin|medium|substack|wikipedia|crunchbase|g2\.com|capterra|softwareadvice|techradar|forbes|inc\.com|fortune|businessinsider|zoominfo|apollo\.io|owler|dnb\.com|kpmg|deloitte|pwc|ey\.com|bdo|rsmus|grantthornton|bakertilly|crowe|cbiz|forvis|cliftonlarsonallen|claconnect|aicpa|cpa\.com|irs\.gov|accountingtoday|cpapracticeadvisor|journalofaccountancy|investopedia|nerdwallet|bankrate|quickbooks|intuit|xero|taxdome|karbon|wolterskluwer|thomsonreuters|bill\.com|upwork|indeed|glassdoor|usnews|bloomberg|\.gov$|\.edu$|\.org$)/i;
+const SKIP = /(^[a-z]{2}\.cpa$|builtin|vantagepoint|clutch|goodfirms|upcity|designrush|sortlist|expertise\.com|topaccounting|accountingfirms|cpatrendlines|ratings|reviews|yelp|facebook|linkedin|medium|substack|wikipedia|crunchbase|g2\.com|capterra|softwareadvice|techradar|forbes|inc\.com|fortune|businessinsider|zoominfo|apollo\.io|owler|dnb\.com|kpmg|deloitte|pwc|ey\.com|bdo|rsmus|grantthornton|bakertilly|crowe|cbiz|forvis|cliftonlarsonallen|claconnect|aicpa|cpa\.com|irs\.gov|accountingtoday|cpapracticeadvisor|journalofaccountancy|investopedia|nerdwallet|bankrate|quickbooks|intuit|xero|taxdome|karbon|wolterskluwer|thomsonreuters|bill\.com|upwork|indeed|glassdoor|usnews|bloomberg|\.gov$|\.edu$|\.org$)/i;
 const TITLE_RANK: [RegExp, number][] = [[/managing (partner|principal|director)/i, 1], [/\b(chief marketing|cmo)\b/i, 2], [/\b(vp|vice president).{0,12}marketing/i, 3], [/director.{0,12}marketing|marketing director/i, 4], [/head of (growth|marketing)|growth/i, 5], [/\b(coo|chief operating)\b/i, 6], [/operating partner/i, 7], [/\b(ceo|chief executive|president|founder|managing)\b/i, 8], [/partner|principal/i, 9], [/marketing/i, 10]];
 const rank = (p: HunterPerson) => (TITLE_RANK.find(([re]) => re.test(p.position ?? ""))?.[1] ?? 99);
 /** Judges a search hit from its own title and snippet (one cheap Gemini call) BEFORE any Hunter credit is spent. Size comes from the model's general knowledge, so it is labelled unverified. */
@@ -34,6 +34,8 @@ async function gate(c: Awaited<ReturnType<typeof ctxOf>>, x: { name: string; dom
 type Ctx0 = { db: Awaited<ReturnType<typeof getDb>>; ws: string; actor: string }; async function ctxOf(): Promise<Ctx0> { const db = await getDb(); return { db, ws: await ensureWorkspace(db), actor: "find-and-draft" }; }
 const log = (o: object) => console.log(JSON.stringify(o));
 
+process.on("uncaughtException", (e) => console.log(JSON.stringify({ netError: String(e?.message ?? e).slice(0, 120) })));
+process.on("unhandledRejection", (e) => console.log(JSON.stringify({ netError: String((e as Error)?.message ?? e).slice(0, 120) })));
 (async () => {
   const db = await getDb(); const c = { db, ws: await ensureWorkspace(db), actor: "find-and-draft" };
   const seen = new Set<string>(); const cands: { domain: string; name: string; snippet: string }[] = [];
@@ -54,7 +56,7 @@ const log = (o: object) => console.log(JSON.stringify(o));
       log({ regenerated: { firm: co.name, contact: p.displayName, title: p.designation, email: p.email, status: d?.status, score: v?.score, hard: (((v?.evaluation ?? {}) as { hardFailures?: { message: string }[] }).hardFailures ?? []).map((h) => h.message), subject: v?.subject, body: v?.body } });
     }
   }
-  let done = 0; let hunter = 0; const out: object[] = [];
+  const retried = new Set<string>(); let done = 0; let hunter = 0; const out: object[] = [];
   for (const cand of cands) {
     if (done >= WANT || hunter >= MAX_HUNTER) break;
     try {
@@ -73,7 +75,7 @@ const log = (o: object) => console.log(JSON.stringify(o));
       const ev = (v?.evaluation ?? {}) as { hardFailures?: { message: string }[]; softWarnings?: { message: string }[] };
       const row = { firm: g.firmName?.trim() || cand.name, domain: cand.domain, contact: `${best.firstName} ${best.lastName}`, title: best.position, email: best.email, emailStatus: best.verification, prospectId: r.prospectId, draftId: d?.id ?? null, status: d?.status ?? "no draft", score: v?.score ?? null, hard: (ev.hardFailures ?? []).map((h) => h.message), warnings: (ev.softWarnings ?? []).length, subject: v?.subject ?? null, body: v?.body ?? null };
       out.push(row); log({ drafted: row }); done++;
-    } catch (e) { log({ error: cand.domain, message: e instanceof Error ? e.message.slice(0, 200) : "failed" }); }
+    } catch (e) { const m = e instanceof Error ? e.message : "failed"; log({ error: cand.domain, message: m.slice(0, 200) }); if (/failed query|connection|terminated|websocket/i.test(m) && !retried.has(cand.domain)) { retried.add(cand.domain); cands.push(cand); await new Promise((ok) => setTimeout(ok, 3000)); } }
   }
   log({ summary: { drafted: done, hunterCreditsUsed: hunter } }); process.exit(0);
 })().catch((e) => { console.error("FAIL", e instanceof Error ? e.message : e); process.exit(1); });
