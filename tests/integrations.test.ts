@@ -1,5 +1,7 @@
+import { reviewQueue } from "@/server/outreach/queue";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import { outreachDrafts } from "@/db/schema";
 import { apolloPeople, conversationMessages, gmailSends, integrationCredentials, outreachEvents, prospects } from "@/db/schema";
 import { estimateReveal, revealSelected, searchPeople } from "@/server/integrations/apollo";
 import { finishGmailAuth, reconcileSends, sendViaGmail, startGmailAuth, syncReplies } from "@/server/integrations/gmail";
@@ -82,6 +84,12 @@ describe("Gmail send guards", () => {
     const body = v.body.replace("day to day", "week to week"); await editDraft(c, a.draftId, { subject: v.subject, body });   // approval is invalidated by the edit
     await expect(sendViaGmail(c, { draftId: a.draftId, confirmHash: hashContent(v.subject, body), confirmed: true }, ENV, f)).rejects.toThrow(/Not approved/);   // the user "confirmed" the NEW text, but it was never approved
     expect(calls.filter((x) => x.url.includes("/messages/send"))).toHaveLength(0);
+  });
+  it("after a send, the person's other draft variations leave the review queue", async () => {
+    await connect(); const a = await approved(); const { f } = gmail(); const [d] = await db.select().from(outreachDrafts).where(eq(outreachDrafts.id, a.draftId));
+    const { id: _id, ...rest } = d; await db.insert(outreachDrafts).values({ ...rest, status: "requires_review", isRecommended: false, preferred: false } as never);
+    expect(await reviewQueue(c)).toEqual([]);   // an approved draft already hides the person's other variations
+    await sendViaGmail(c, { draftId: a.draftId, confirmHash: a.hash, confirmed: true }, ENV, f); expect(await reviewQueue(c)).toEqual([]);
   });
   it("sends once: stores Gmail ids, logs the event + conversation, and refuses a duplicate", async () => {
     await connect(); const a = await approved(); const { f, calls } = gmail();

@@ -7,8 +7,14 @@ const REVIEW = ["requires_review", "ready_for_approval", "quality_blocked", "man
 export type ReviewItem = { prospectId: string; draftId: string; name: string; company: string | null; status: string };
 /** Drafts waiting for a person: one per contact (the oldest first), skipping archived or do-not-contact people. Powers "Review next". */
 export async function reviewQueue(c: Ctx): Promise<ReviewItem[]> {
-  const rows = await c.db.select({ draftId: outreachDrafts.id, prospectId: outreachDrafts.prospectId, status: outreachDrafts.status, rec: outreachDrafts.isRecommended, name: prospects.displayName, email: prospects.email, company: companies.name }).from(outreachDrafts).innerJoin(prospects, eq(prospects.id, outreachDrafts.prospectId)).leftJoin(companies, eq(companies.id, prospects.companyId))
+  const rows = await c.db.select({ draftId: outreachDrafts.id, prospectId: outreachDrafts.prospectId, status: outreachDrafts.status, kind: outreachDrafts.kind, rec: outreachDrafts.isRecommended, name: prospects.displayName, email: prospects.email, company: companies.name }).from(outreachDrafts).innerJoin(prospects, eq(prospects.id, outreachDrafts.prospectId)).leftJoin(companies, eq(companies.id, prospects.companyId))
     .where(and(eq(outreachDrafts.workspaceId, c.ws), isNull(outreachDrafts.archivedAt), eq(outreachDrafts.channel, "email"), inArray(outreachDrafts.status, REVIEW), isNull(prospects.archivedAt), isNull(prospects.mergedIntoId))).orderBy(asc(outreachDrafts.createdAt));
+  // a person whose first email was sent (or whose draft of the same kind is already approved) is done: their sibling variations must not come back for review
+  const sent = await c.db.select({ pid: outreachEvents.prospectId }).from(outreachEvents).where(and(eq(outreachEvents.workspaceId, c.ws), eq(outreachEvents.channel, "email"), inArray(outreachEvents.type, ["gmail_sent", "manually_sent"])));
+  const sentN = new Map<string, number>(); for (const e of sent) sentN.set(e.pid, (sentN.get(e.pid) ?? 0) + 1);
+  const approved = await c.db.select({ pid: outreachDrafts.prospectId, kind: outreachDrafts.kind }).from(outreachDrafts).where(and(eq(outreachDrafts.workspaceId, c.ws), isNull(outreachDrafts.archivedAt), eq(outreachDrafts.status, "approved")));
+  const done = new Set(approved.map((a) => `${a.pid}:${a.kind}`));
+  for (let i = rows.length - 1; i >= 0; i--) { const r = rows[i]; const n = sentN.get(r.prospectId) ?? 0; if ((r.kind === "email_followup" ? n >= 2 : n >= 1) || done.has(`${r.prospectId}:${r.kind}`)) rows.splice(i, 1); }
   // one draft per person: the critic's recommended (best) version when there is one, otherwise the oldest
   const best = new Map<string, (typeof rows)[number]>(); for (const r of rows) { const b = best.get(r.prospectId); if (!b || (r.rec && !b.rec)) best.set(r.prospectId, r); }
   const seen = new Set<string>(); const out: ReviewItem[] = [];
