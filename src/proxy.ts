@@ -19,4 +19,4 @@ export function proxy(req: NextRequest) {
   return new NextResponse("Authentication required", { status: 401, headers: { "WWW-Authenticate": 'Basic realm="GTM Intelligence Studio"' } });
 }
 function safeEq(a: string, b: string) { let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; }
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/t/).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|api/t/|api/cron/).*)"] };
