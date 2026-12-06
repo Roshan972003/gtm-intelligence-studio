@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * app refuses to serve rather than run unauthenticated. This is an interim gate – Phase 9 replaces it with real user auth + roles.
  */
 export function proxy(req: NextRequest) {
-  if (process.env.GTM_DEPLOYMENT !== "production") return NextResponse.next();
+  if (process.env.GTM_DEPLOYMENT !== "production" || process.env.APP_BASIC_AUTH_DISABLED === "true") return NextResponse.next();
   const user = process.env.APP_BASIC_AUTH_USER; const pass = process.env.APP_BASIC_AUTH_PASSWORD;
   if (!user || !pass) return new NextResponse("Authentication is not configured. Set APP_BASIC_AUTH_USER and APP_BASIC_AUTH_PASSWORD.", { status: 503 });
   const header = req.headers.get("authorization") ?? "";
